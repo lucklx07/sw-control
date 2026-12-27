@@ -5,7 +5,7 @@
 
 > **免责声明**：本项目为个人学习协议与桌面开发实践的作品，与「运动世界校园」及其运营方、
 > 任何学校均无隶属或授权关系。请勿将本工具用于违反学校规定的行为，严禁倒卖或付费代刷。
-> 使用产生的一切后果由使用者自行承担，详见 [`installer/LICENSE.txt`](installer/LICENSE.txt)。
+> 使用产生的一切后果由使用者自行承担，详见 [`LICENSE.txt`](LICENSE.txt)。
 
 ---
 
@@ -299,5 +299,5 @@ python -m pytest -q
 
 ## 许可与使用须知
 
-使用前请阅读 [`installer/LICENSE.txt`](installer/LICENSE.txt)。本项目按「现状」提供，
+使用前请阅读 [`LICENSE.txt`](LICENSE.txt)。本项目按「现状」提供，
 不承诺任何明示或暗示的担保；请勿用于商业转售、二次分发或任何违法用途。
