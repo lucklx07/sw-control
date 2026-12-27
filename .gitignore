@@ -1,0 +1,25 @@
+# ── 运行时数据（账号、会话、校区、设备、路线、日志）──
+data/
+data_dir.txt
+*.log
+debug.log
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# ── 构建产物 ──
+build/
+build-*/
+dist/
+dist-*/
+installer/out/
+*.spec.bak
+*.bak
+
+# ── 临时文件 ──
+*.tmp
+_t*.png

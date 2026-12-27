@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>路线预览</title>
+
+<script>(function(){try{
+  if(location.search.indexOf("theme=dark")>=0){
+    document.documentElement.setAttribute("data-theme","dark");
+  }
+}catch(e){}})();</script>
+<link rel="stylesheet" href="/web/leaflet/leaflet.css">
+<style>
+:root{
+  --bg:#EEF3F9; --card:#FFFFFF; --line:#E1E8F2; --txt:#0F172A; --sub:#64748B;
+  --ac:#0EA5E9; --ac2:#0284C7; --onAc:#FFFFFF; --ok:#10B981; --warn:#F59E0B;
+  --shadow:0 10px 28px rgba(15,23,42,.12);
+  --cBlue:#3B82F6; --cGreen:#10B981; --cLime:#84CC16; --cOrange:#F59E0B;
+}
+html[data-theme="dark"]{
+  --bg:#0B1220; --card:#121C2E; --line:#22304A; --txt:#E7EEF8; --sub:#93A3B8;
+  --ac:#38BDF8; --ac2:#0EA5E9; --onAc:#062033;
+  --shadow:0 10px 28px rgba(0,0,0,.45);
+  --cBlue:#60A5FA; --cGreen:#34D399; --cLime:#A3E635; --cOrange:#FBBF24;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;overflow:hidden;}
+
+
+html{background:var(--bg);}
+body{
+  background:var(--bg); color:var(--txt);
+  font:13px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+
+
+html,body{height:100%;}
+body{display:flex;flex-direction:column;overflow:hidden;}
+#mapWrap{position:relative;flex:0 0 224px;background:var(--bg);}
+
+
+body.idle #mapWrap{flex:1 1 auto;}
+#map{position:absolute;inset:0;background:var(--bg);}
+#detail{flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 8px 2px;}
+
+
+
+#detail{scrollbar-width:thin;scrollbar-color:var(--line) transparent;}
+#detail::-webkit-scrollbar{width:8px;height:8px;}
+#detail::-webkit-scrollbar-track{background:transparent;}
+#detail::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+#detail::-webkit-scrollbar-thumb:hover{background:var(--sub);opacity:.6;}
+#detail::-webkit-scrollbar-corner{background:transparent;}
+ 
+#detail.hide{display:none;}
+ 
+.dload{padding:26px 10px;text-align:center;color:var(--sub);font-size:12px;
+  line-height:1.7;}
+.dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;
+  background:var(--line);border-radius:10px;overflow:hidden;
+  border:1px solid var(--line);}
+.dgrid .c{background:var(--panel,var(--card));padding:8px 9px;min-width:0;}
+.dgrid .c b{display:block;font-size:14px;font-weight:800;color:var(--txt);
+  font-variant-numeric:tabular-nums;line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.dgrid .c b em{font-style:normal;font-size:10px;font-weight:600;color:var(--sub);
+  margin-left:2px;}
+.dgrid .c span{display:block;font-size:10px;color:var(--sub);margin-top:1px;}
+.dsec{margin-top:14px;}
+.dsec h4{margin:0 0 7px;font-size:12px;font-weight:700;color:var(--txt);
+  display:flex;align-items:baseline;gap:6px;}
+.dsec h4 .u{font-size:10px;font-weight:500;color:var(--sub);}
+.dstat{display:flex;gap:12px;font-size:10.5px;color:var(--sub);
+  margin:-1px 0 5px;font-variant-numeric:tabular-nums;}
+.dstat b{color:var(--txt);font-weight:700;font-size:11.5px;}
+.dsec table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
+.dsec th,.dsec td{padding:5px 3px;text-align:right;font-size:11px;
+  border-bottom:1px solid var(--line);}
+.dsec th{color:var(--sub);font-weight:600;font-size:10px;}
+.dsec th:first-child,.dsec td:first-child{text-align:left;width:18px;color:var(--sub);}
+.dsec td.p{color:var(--txt);font-weight:600;}
+.dsec tr.part td{color:var(--sub);}
+.dsec tbody tr:last-child td{border-bottom:none;}
+.chart{position:relative;background:var(--card);border:1px solid var(--line);
+  border-radius:9px;padding:4px 3px 2px;}
+.chart svg{display:block;width:100%;height:auto;}
+.chart .yl{position:absolute;left:0;top:0;bottom:0;width:32px;pointer-events:none;}
+.chart .yl div{position:absolute;right:3px;font-size:8.5px;color:var(--sub);
+  transform:translateY(-50%);white-space:nowrap;
+  font-variant-numeric:tabular-nums;}
+.axis{font-size:8.5px;fill:var(--sub);}
+.gridline{stroke:var(--line);stroke-width:1;}
+.leaflet-container{font:inherit;background:var(--bg);}
+ 
+
+
+
+html[data-theme="dark"] .leaflet-tile-pane{filter:brightness(.86) contrast(1.04) saturate(.92);}
+html[data-theme="dark"] body[data-tiler="vec"] .leaflet-tile-pane{
+  filter:invert(.92) hue-rotate(180deg) brightness(1.02) contrast(.94) saturate(.7);}
+.leaflet-control-attribution{
+  background:var(--card)!important;color:var(--sub)!important;font-size:10px!important;
+}
+.leaflet-control-attribution a{color:var(--sub)!important;}
+.leaflet-bar a,.leaflet-bar a:hover{
+  background:var(--card);color:var(--txt);border-bottom-color:var(--line);
+}
+
+ 
+#tiler{
+  position:absolute;top:12px;right:12px;z-index:600;display:flex;gap:2px;
+  background:var(--card);border:1px solid var(--line);border-radius:9px;
+  padding:2px;box-shadow:var(--shadow);
+}
+#tiler button{
+  border:0;background:transparent;color:var(--sub);cursor:pointer;
+  font-size:12px;font-weight:600;padding:5px 10px;border-radius:7px;
+}
+#tiler button:hover{background:rgba(14,165,233,.10);color:var(--txt);}
+#tiler button.on{background:var(--ac);color:var(--onAc);}
+
+ 
+#panel{
+  position:relative;flex:0 0 auto;margin:auto 8px 8px;z-index:600;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:var(--shadow);padding:11px 13px;
+}
+#ttl{font-size:13px;font-weight:700;color:var(--txt);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#meta{font-size:11.5px;color:var(--sub);margin-top:3px;}
+#meta b{color:var(--ac);font-weight:700;}
+#row{display:flex;align-items:center;gap:8px;margin-top:9px;}
+#row .sp{flex:1;}
+ 
+button{font-family:inherit;}
+button.act{
+  border:1px solid transparent;border-radius:8px;cursor:pointer;
+  font-size:12px;font-weight:600;padding:7px 13px;
+  background:var(--ac);color:var(--onAc);
+}
+button.act:hover{background:var(--ac2);}
+
+
+button.ghost{
+  border:1px solid var(--line);border-radius:8px;cursor:pointer;
+  font-size:12px;font-weight:600;padding:7px 13px;
+  background:transparent;color:var(--txt);
+}
+button.ghost:hover{background:rgba(14,165,233,.08);}
+button.ghost:active{transform:translateY(1px);}
+button:disabled{opacity:.5;cursor:not-allowed;}
+ 
+#snapWrap{display:flex;align-items:center;gap:5px;font-size:12px;
+  color:var(--sub);cursor:pointer;user-select:none;white-space:nowrap;}
+#snapWrap input{width:13px;height:13px;margin:0;accent-color:var(--ac);cursor:pointer;}
+#snapWrap.off{opacity:.42;}
+#snapWrap.off input{cursor:not-allowed;}
+ 
+body.ro #drawBtn,body.ro #pointsBtn,body.ro #snapWrap{display:none !important;}
+
+
+
+
+
+
+
+body:not(.ro) #panel{display:none !important;}
+
+ 
+#empty{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  z-index:500;text-align:center;pointer-events:none;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);padding:18px 24px;max-width:78%;
+}
+#empty h3{margin:0 0 6px;font-size:14px;color:var(--txt);}
+#empty p{margin:0;font-size:12px;color:var(--sub);line-height:1.6;}
+#empty.hide{display:none;}
+
+</style>
+</head>
+<body>
+<div id="mapWrap">
+  <div id="map"></div>
+  <div id="tiler">
+    <button class="on" data-k="vec">矢量</button>
+    <button data-k="sat">卫星</button>
+  </div>
+  <div id="empty">
+    <h3>还没有可预览的路线</h3>
+    <p>左边选一条手画路线，<br>或点左侧「在地图上画线」现画一条。</p>
+  </div>
+</div>
+
+
+<div id="detail" class="hide"></div>
+
+
+<div id="panel">
+  <div id="ttl">按参数生成</div>
+  <div id="meta">不显示轨迹 —— 提交时由程序按参数生成</div>
+  <div id="row">
+    <button class="act" id="drawBtn">在地图上画线</button>
+    <button class="ghost" id="pointsBtn">预取打卡点</button>
+    <span class="sp"></span>
+    <label id="snapWrap" class="chk off"><input type="checkbox" id="snapChk" checked disabled>吸附打卡点</label>
+    <button class="ghost" id="fitBtn" style="display:none">回到路线</button>
+  </div>
+</div>
+
+<script src="/web/leaflet/leaflet.js"></script>
+<script src="/qwebchannel.js"></script>
+<script>
+
+
+
+
+
+var MAP_TILERS={
+  vec:{gcj:true,maxNativeZoom:18,layers:[
+    {url:"https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",
+     opts:{subdomains:"1234"}}]},
+  sat:{gcj:true,maxNativeZoom:18,layers:[
+    {url:"https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}",
+     opts:{subdomains:"1234"}}]}
+};
+
+ 
+var _A=6378245.0,_EE=0.00669342162296594323;
+function _out(lat,lon){return lon<72.004||lon>137.8347||lat<0.8293||lat>55.8271;}
+function _tf(x,y){var r=-100.0+2.0*x+3.0*y+0.2*y*y+0.1*x*y+0.2*Math.sqrt(Math.abs(x));
+  r+=(20.0*Math.sin(6.0*x*Math.PI)+20.0*Math.sin(2.0*x*Math.PI))*2.0/3.0;
+  r+=(20.0*Math.sin(y*Math.PI)+40.0*Math.sin(y/3.0*Math.PI))*2.0/3.0;
+  r+=(160.0*Math.sin(y/12.0*Math.PI)+320.0*Math.sin(y*Math.PI/30.0))*2.0/3.0;return r;}
+function _tg(x,y){var r=300.0+x+2.0*y+0.1*x*x+0.1*x*y+0.1*Math.sqrt(Math.abs(x));
+  r+=(20.0*Math.sin(6.0*x*Math.PI)+20.0*Math.sin(2.0*x*Math.PI))*2.0/3.0;
+  r+=(20.0*Math.sin(x*Math.PI)+40.0*Math.sin(x/3.0*Math.PI))*2.0/3.0;
+  r+=(150.0*Math.sin(x/12.0*Math.PI)+300.0*Math.sin(x/30.0*Math.PI))*2.0/3.0;return r;}
+function wgs2gcj(lat,lon){
+  if(_out(lat,lon))return [lat,lon];
+  var dlat=_tf(lon-105.0,lat-35.0),dlng=_tg(lon-105.0,lat-35.0);
+  var rad=lat/180.0*Math.PI,magic=Math.sin(rad);magic=1-_EE*magic*magic;
+  var sm=Math.sqrt(magic);
+  dlat=(dlat*180.0)/((_A*(1-_EE))/(magic*sm)*Math.PI);
+  dlng=(dlng*180.0)/(_A/sm*Math.cos(rad)*Math.PI);
+  return [lat+dlat,lon+dlng];}
+
+var map=null, curTiler="vec", tileLayer=null;
+var routeLayer=null, campusMark=null, curRoute=null;
+
+
+
+var RO = location.search.indexOf("ro=1") >= 0;
+if(RO) document.body.classList.add("ro");
+
+
+
+
+function syncFitBtn(){
+  var b=document.getElementById("fitBtn"), row=document.getElementById("row");
+  if(!b) return;
+  var show=false;
+  if(routeLayer){
+    show = RO ? !map.getBounds().contains(routeLayer.getBounds().getCenter()) : true;
+  }
+  b.style.display = show ? "" : "none";
+   
+  if(RO && row) row.style.display = show ? "" : "none";
+}
+
+function toMap(lat,lon){
+  if(MAP_TILERS[curTiler] && MAP_TILERS[curTiler].gcj){
+    var g=wgs2gcj(lat,lon); return [g[0],g[1]];
+  }
+  return [lat,lon];
+}
+
+function buildTiler(k){
+  if(tileLayer){map.removeLayer(tileLayer);tileLayer=null;}
+  curTiler = MAP_TILERS[k] ? k : "vec";
+  var cfg=MAP_TILERS[curTiler];
+  var L0=cfg.layers[0];
+  tileLayer=L.tileLayer(L0.url,{
+    subdomains:(L0.opts&&L0.opts.subdomains)||"1234",
+    maxZoom:20, maxNativeZoom:cfg.maxNativeZoom,
+    attribution:"© 高德地图"
+  }).addTo(map);
+  
+  document.body.setAttribute("data-tiler",curTiler);
+  document.querySelectorAll("#tiler button").forEach(function(b){
+    b.classList.toggle("on", b.dataset.k===curTiler);
+  });
+}
+
+
+
+
+function _d$(id){return document.getElementById(id);}
+function _fmtDur(s){
+  s=Math.max(0,Math.round(s||0));
+  var h=Math.floor(s/3600), m=Math.floor((s%3600)/60), x=s%60;
+  return h>0 ? (h+":"+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0"))
+             : (m+":"+String(x).padStart(2,"0"));
+}
+function _fmtPace(s){
+  s=Math.max(0,Math.round(s||0));
+  return s ? (Math.floor(s/60)+"'" + String(s%60).padStart(2,"0") + '"') : "—";
+}
+function _avg(a){return a.reduce(function(x,y){return x+y;},0)/a.length;}
+function _max(a){return Math.max.apply(null,a);}
+function _min(a){return Math.min.apply(null,a);}
+
+ 
+function _bars(box,yl,pts,opt){
+  opt=opt||{};
+  var W=Math.max(120,box.clientWidth||360), H=opt.h||86;
+  var PL=opt.pl!=null?opt.pl:34, PR=4, PT=6, PB=13;
+  var iw=W-PL-PR, ih=H-PT-PB;
+  if(!pts||!pts.length){box.innerHTML="";yl.innerHTML="";return;}
+  var vs=pts.map(function(p){return p[1];});
+  var lo=Math.min.apply(null,vs), hi=Math.max.apply(null,vs);
+  var pd=Math.max((hi-lo)*0.12, 0.5); lo-=pd; hi+=pd;
+  var tmax=pts[pts.length-1][0]||1, n=pts.length, bw=Math.max(0.8,iw/n);
+  var svg=['<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'],i,g;
+  for(g=0;g<=2;g++){
+    var gy=PT+ih*g/2;
+    svg.push('<line class="gridline" x1="'+PL+'" y1="'+gy+'" x2="'+(W-PR)+'" y2="'+gy+'"/>');
+  }
+  var col=opt.color||"var(--cBlue)";
+  for(i=0;i<n;i++){
+    var h=(pts[i][1]-lo)/(hi-lo)*ih;
+    svg.push('<rect x="'+(PL+i*bw).toFixed(1)+'" y="'+(PT+ih-h).toFixed(1)
+      +'" width="'+Math.max(0.8,bw*0.72).toFixed(1)+'" height="'+Math.max(0.8,h).toFixed(1)
+      +'" fill="'+col+'" rx="0.5"/>');
+  }
+  for(i=0;i<4;i++){
+    var t=tmax*i/3, x2=PL+iw*i/3;
+    svg.push('<text class="axis" x="'+x2.toFixed(1)+'" y="'+(H-2)
+      +'" text-anchor="'+(i===0?"start":(i===3?"end":"middle"))+'">'+_fmtDur(t)+'</text>');
+  }
+  svg.push("</svg>");
+  box.innerHTML=svg.join("");
+  var lab=[];
+  for(g=0;g<=2;g++){
+    var v=hi-(hi-lo)*g/2;
+    lab.push('<div style="top:'+(PT+ih*g/2).toFixed(1)+'px">'
+      +(opt.yFmt?opt.yFmt(v):v.toFixed(0))+"</div>");
+  }
+  yl.innerHTML=lab.join("");
+}
+
+ 
+function _line(box,yl,pts,opt){
+  opt=opt||{};
+  var W=Math.max(120,box.clientWidth||360), H=opt.h||86;
+  var PL=34,PR=4,PT=6,PB=13, iw=W-PL-PR, ih=H-PT-PB;
+  if(!pts||pts.length<2){box.innerHTML="";yl.innerHTML="";return;}
+  var vs=pts.map(function(p){return p[1];});
+  var lo=Math.min.apply(null,vs), hi=Math.max.apply(null,vs);
+  if(hi-lo<0.8){var mid=(hi+lo)/2; lo=mid-0.6; hi=mid+0.6;}
+  var pd=(hi-lo)*0.15; lo-=pd; hi+=pd;
+  var tmax=pts[pts.length-1][0]||1, d=[],i;
+  for(i=0;i<pts.length;i++){
+    var x=PL+(pts[i][0]/tmax)*iw;
+    var y=PT+ih-(pts[i][1]-lo)/(hi-lo)*ih;
+    d.push((i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1));
+  }
+  var col=opt.color||"var(--cOrange)", gid="pg"+(opt.id||"x");
+  var svg=['<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'];
+  svg.push('<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1">'
+    +'<stop offset="0%" stop-color="'+col+'" stop-opacity=".28"/>'
+    +'<stop offset="100%" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>');
+  for(i=0;i<=2;i++){
+    var gy=PT+ih*i/2;
+    svg.push('<line class="gridline" x1="'+PL+'" y1="'+gy+'" x2="'+(W-PR)+'" y2="'+gy+'"/>');
+  }
+  svg.push('<path d="'+d.join(" ")+' L'+(W-PR)+' '+(PT+ih)+' L'+PL+' '+(PT+ih)+' Z" fill="url(#'+gid+')"/>');
+  svg.push('<path d="'+d.join(" ")+'" fill="none" stroke="'+col+'" stroke-width="1.4" '
+    +'stroke-linejoin="round" stroke-linecap="round"/>');
+  for(i=0;i<4;i++){
+    var t=tmax*i/3, x2=PL+iw*i/3;
+    svg.push('<text class="axis" x="'+x2.toFixed(1)+'" y="'+(H-2)
+      +'" text-anchor="'+(i===0?"start":(i===3?"end":"middle"))+'">'+_fmtDur(t)+'</text>');
+  }
+  svg.push("</svg>");
+  box.innerHTML=svg.join("");
+  var lab=[];
+  for(i=0;i<=2;i++){
+    var v=hi-(hi-lo)*i/2;
+    lab.push('<div style="top:'+(PT+ih*i/2).toFixed(1)+'px">'+v.toFixed(1)+"</div>");
+  }
+  yl.innerHTML=lab.join("");
+}
+
+function renderDetail(d){
+  var box=_d$("detail");
+  
+
+  if(d && d.loading){
+    box.classList.remove("hide");
+    box.innerHTML='<div class="dload">正在按这条路线计算详细数据…</div>';
+    document.body.classList.remove("idle");
+    return;
+  }
+  if(!d||!d.ok){
+    box.classList.add("hide"); box.innerHTML="";
+    document.body.classList.add("idle");
+    try{ if(map) setTimeout(function(){ map.invalidateSize(); },60); }catch(e){}
+    return;
+  }
+  box.classList.remove("hide");
+  document.body.classList.remove("idle");
+  try{ if(map) setTimeout(function(){ map.invalidateSize(); },60); }catch(e){}
+  var s=d.sum||{};
+  var cells=[
+    [_fmtDur(s.dur_s),"时长"],[_fmtPace(s.pace_s),"平均配速"],[(s.kcal||"—"),"消耗","千卡"],
+    [(s.cadence||"—"),"平均步频"],[(s.stride_cm||"—"),"平均步幅","厘米"],[(s.steps||"—"),"步数"],
+    [(s.ascent||0),"爬升高度","米"],[(s.power||"—"),"配速功率","瓦"],
+    [s.dur_s>0?(s.dist_m/1000/(s.dur_s/3600)).toFixed(1):"—","平均速度","km/h"]
+  ];
+  var html='<div class="dgrid">'+cells.map(function(c){
+    return '<div class="c"><b>'+esc(String(c[0]))+(c[2]?'<em>'+esc(c[2])+'</em>':'')
+      +'</b><span>'+esc(c[1])+'</span></div>';
+  }).join("")+'</div>';
+
+  
+  var laps=d.laps||[];
+  html+='<div class="dsec"><h4>每公里数据</h4><table><thead><tr>'
+    +'<th>#</th><th>公里</th><th>分段用时</th><th>累计时间</th>'
+    +'<th>最慢配速</th><th>最快配速</th></tr></thead><tbody id="dLaps">';
+  if(laps.length){
+    html+=laps.map(function(L){
+      return '<tr class="'+(L.km>=0.995?"":"part")+'"><td>'+L.i+'</td>'
+        +'<td>'+L.km.toFixed(2)+'</td><td class="p">'+_fmtDur(L.dur_s)+'</td>'
+        +'<td>'+_fmtDur(L.cum_s)+'</td><td>'+_fmtPace(L.slow_s)+'</td>'
+        +'<td>'+_fmtPace(L.fast_s)+'</td></tr>';
+    }).join("");
+  }else{
+    html+='<tr><td colspan="6" style="text-align:center;color:var(--sub)">没有分段数据</td></tr>';
+  }
+  html+='</tbody></table></div>';
+
+  
+  var se=d.series||{};
+  html+='<div class="dsec"><h4>配速 <span class="u">分/公里</span></h4>'
+    +'<div class="dstat" id="dsPace"></div>'
+    +'<div class="chart"><div class="yl" id="ylPace"></div><div id="chPace"></div></div></div>'
+    +'<div class="dsec"><h4>步频 <span class="u">步/分钟</span></h4>'
+    +'<div class="dstat" id="dsCad"></div>'
+    +'<div class="chart"><div class="yl" id="ylCad"></div><div id="chCad"></div></div></div>'
+    +'<div class="dsec"><h4>步幅 <span class="u">厘米</span></h4>'
+    +'<div class="dstat" id="dsStr"></div>'
+    +'<div class="chart"><div class="yl" id="ylStr"></div><div id="chStr"></div></div></div>'
+    +'<div class="dsec"><h4>海拔 <span class="u">米</span></h4>'
+    +'<div class="dstat" id="dsEle"></div>'
+    +'<div class="chart"><div class="yl" id="ylEle"></div><div id="chEle"></div></div></div>';
+  box.innerHTML=html;
+
+  _bars(_d$("chPace"),_d$("ylPace"),se.pace||[],
+    {color:"var(--cBlue)",yFmt:function(v){
+      var t=Math.round(v*60);
+      return Math.floor(t/60)+"'"+String(t%60).padStart(2,"0")+'"';}});
+  var pv=(se.pace||[]).map(function(p){return p[1];});
+  _d$("dsPace").innerHTML=pv.length
+    ?('<span>平均 <b>'+_fmtPace(_avg(pv)*60)+'</b></span><span>最快 <b>'
+      +_fmtPace(_min(pv)*60)+'</b></span>'):'<span>没有配速数据</span>';
+
+  _bars(_d$("chCad"),_d$("ylCad"),se.cad||[],{color:"var(--cGreen)"});
+  var cv=(se.cad||[]).map(function(p){return p[1];});
+  _d$("dsCad").innerHTML=cv.length
+    ?('<span>平均 <b>'+_avg(cv).toFixed(0)+'</b></span><span>最大 <b>'
+      +_max(cv).toFixed(0)+'</b></span><span>最小 <b>'+_min(cv).toFixed(0)+'</b></span>')
+    :'<span>没有步频数据</span>';
+
+  _bars(_d$("chStr"),_d$("ylStr"),se.str||[],{color:"var(--cLime)"});
+  var sv=(se.str||[]).map(function(p){return p[1];});
+  _d$("dsStr").innerHTML=sv.length
+    ?('<span>平均 <b>'+_avg(sv).toFixed(1)+'</b></span><span>最大 <b>'
+      +_max(sv).toFixed(0)+'</b></span><span>最小 <b>'+_min(sv).toFixed(0)+'</b></span>')
+    :'<span>没有步幅数据</span>';
+
+  _line(_d$("chEle"),_d$("ylEle"),se.ele||[],{color:"var(--cOrange)",id:"e"});
+  var ev=(se.ele||[]).map(function(p){return p[1];});
+  _d$("dsEle").innerHTML=ev.length
+    ?('<span>最低 <b>'+_min(ev).toFixed(1)+'</b></span><span>最高 <b>'
+      +_max(ev).toFixed(1)+'</b></span>'):'<span>没有海拔数据</span>';
+}
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+
+
+function clearRouteLayer(){
+  if(routeLayer){map.removeLayer(routeLayer);routeLayer=null;}
+}
+
+
+
+
+
+
+function _crSmooth(ll, closed, seg){
+  var n=ll.length;
+  if(n<3)return ll.slice();
+   
+  if(closed&&n>3){
+    var _a=ll[0],_b=ll[n-1];
+    if(Math.abs(_a[0]-_b[0])<1e-6&&Math.abs(_a[1]-_b[1])<1e-6){
+      ll=ll.slice(0,n-1);n--;
+      if(n<3)return ll;
+    }
+  }
+  var la0=ll[0][0], lo0=ll[0][1], R=6371000, D=180/Math.PI;
+  var k=Math.max(0.05, Math.cos(la0*Math.PI/180));
+  function toXY(p){return [(p[1]-lo0)*Math.PI/180*R*k, (p[0]-la0)*Math.PI/180*R];}
+  function toLL(q){return [la0+q[1]/R*D, lo0+q[0]/(R*k)*D];}
+  var pts=ll.map(toXY);
+  var ext = closed ? [pts[n-1]].concat(pts,[pts[0],pts[1]])
+                   : [pts[0]].concat(pts,[pts[n-1]]);
+  function tj(ti,a,b){
+    var d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    return ti+(d>1e-9?Math.pow(d,0.5):1e-9);
+  }
+  function lerp(a,b,ta,tb,t){
+    if(tb-ta<1e-12)return [b[0],b[1]];
+    var w=(t-ta)/(tb-ta);
+    return [a[0]+(b[0]-a[0])*w, a[1]+(b[1]-a[1])*w];
+  }
+  var out=[];
+  for(var i=1;i<ext.length-2;i++){
+    var p0=ext[i-1],p1=ext[i],p2=ext[i+1],p3=ext[i+2];
+    var t0=0,t1=tj(t0,p0,p1),t2=tj(t1,p1,p2),t3=tj(t2,p2,p3);
+    if(t2-t1<1e-12)continue;
+    for(var s=0;s<seg;s++){
+      var t=t1+(t2-t1)*(s/seg);
+      var a1=lerp(p0,p1,t0,t1,t),a2=lerp(p1,p2,t1,t2,t),a3=lerp(p2,p3,t2,t3,t);
+      out.push(lerp(lerp(a1,a2,t0,t2,t), lerp(a2,a3,t1,t3,t), t1,t2,t));
+    }
+  }
+  out.push(closed?pts[0]:pts[n-1]);
+  return out.map(toLL);
+}
+
+function setRoute(obj){
+  clearRouteLayer();
+  curRoute = obj || null;
+  var pts = (obj && obj.points) || [];
+  if(pts.length < 2){
+    setEmpty(true);
+    return;
+  }
+  setEmpty(false);
+  
+
+  var group=L.featureGroup();
+  var latlngs=pts.map(function(p){var m=toMap(+p[0],+p[1]);return [m[0],m[1]];});
+  var auto = obj.kind === "auto";
+  var rec  = obj.kind === "record";
+  
+
+  if(!auto && !rec && latlngs.length >= 3 && latlngs.length <= 400){
+    latlngs = _crSmooth(latlngs, !!obj.closed, latlngs.length > 120 ? 4 : 10);
+  } else if(obj.closed && latlngs.length>2){
+    latlngs.push(latlngs[0]);
+  }
+   
+  L.polyline(latlngs,{color:"#FFFFFF",weight:7,opacity:.85,lineCap:"round"}).addTo(group);
+  L.polyline(latlngs,{color:"#0EA5E9",weight:4,opacity:.95,lineCap:"round"}).addTo(group);
+   
+  var s=latlngs[0], e=latlngs[latlngs.length-1];
+  L.circleMarker(s,{radius:6,color:"#FFFFFF",weight:2,fillColor:"#10B981",fillOpacity:1})
+    .bindTooltip("起点",{direction:"top"}).addTo(group);
+  L.circleMarker(e,{radius:6,color:"#FFFFFF",weight:2,fillColor:"#EF4444",fillOpacity:1})
+    .bindTooltip("终点",{direction:"top"}).addTo(group);
+  routeLayer=group.addTo(map);
+
+  document.getElementById("ttl").textContent =
+    obj.name || (auto ? "按参数生成" : (rec ? "真实轨迹" : "手画路线"));
+  var km = obj.km ? (Math.round(obj.km*100)/100).toFixed(2) : "—";
+  document.getElementById("meta").innerHTML = rec
+    ? ("服务端存储 · <b>"+km+" km</b> · "+pts.length+" 个轨迹点")
+    : (auto
+      ? ((obj.mode === "score" ? "计分跑" : "自由跑") +
+         " · <b>"+km+" km</b> · 按当前参数生成，提交时同一条")
+      : ("手画路线 · <b>"+km+" km</b> · "+(obj.closed?"闭环":"开放（点到点）")
+         +" · 提交时按这条线跑"));
+   
+   
+  var _fit = {paddingTopLeft:[36,36], paddingBottomRight:[36,56], maxZoom:18};
+  map.fitBounds(L.latLngBounds(latlngs), _fit);
+  
+
+
+
+  setTimeout(function(){
+    try{
+      map.invalidateSize();
+      map.fitBounds(L.latLngBounds(latlngs), _fit);
+    }catch(e){}
+  }, 120);
+   
+  syncFitBtn();
+}
+
+function clearRoute(){
+  clearRouteLayer();
+  curRoute=null;
+  setEmpty(true);
+}
+
+function setCampus(lat,lon,name){
+  if(campusMark){map.removeLayer(campusMark);campusMark=null;}
+  if(!isFinite(lat)||!isFinite(lon))return;
+  var m=toMap(+lat,+lon);
+  campusMark=L.circleMarker(m,{radius:7,color:"#0EA5E9",weight:2,
+    fillColor:"#0EA5E9",fillOpacity:.35}).addTo(map);
+  if(name)campusMark.bindTooltip(name,{direction:"top"});
+  if(!curRoute){
+    map.setView(m,16);
+  }
+}
+
+function setEmpty(on, title, text){
+  var el=document.getElementById("empty");
+  el.classList.toggle("hide", !on);
+  if(on){
+     
+    el.querySelector("h3").textContent = title || "还没有可预览的路线";
+    el.querySelector("p").innerHTML = text ||
+      "左边选一条手画路线，<br>或点左侧「在地图上画线」现画一条。";
+    document.getElementById("ttl").textContent = RO ? "真实轨迹" : "按参数生成";
+    document.getElementById("meta").textContent = RO
+      ? "正在读取服务端轨迹…" : "不显示轨迹 —— 提交时由程序按参数生成";
+    syncFitBtn();
+  }
+}
+
+
+
+
+function roIdle(){
+  setEmpty(true,"点一条记录看轨迹","左边列表里点任意一条，这里显示服务端存的真实轨迹");
+  document.getElementById("ttl").textContent="真实轨迹";
+  document.getElementById("meta").textContent="未选择记录";
+}
+function roLoading(){
+  
+
+  setEmpty(false);
+  document.getElementById("ttl").textContent="真实轨迹";
+  document.getElementById("meta").textContent="正在读取服务端轨迹…";
+}
+
+ 
+map=L.map("map",{zoomControl:true,attributionControl:true,
+  zoomSnap:.5,wheelPxPerZoomLevel:110}).setView([30.6,104.06],4);   
+buildTiler("vec");
+if(RO){
+  roIdle();           
+}else{
+  setEmpty(true);
+}
+
+
+
+
+
+window.RP={
+  setDetail:function(d){ renderDetail(d); },
+  setRoute:function(o){ return setRoute(o); },
+  clearRoute:function(){ return clearRoute(); },
+  setCampus:function(a,b,c){ return setCampus(a,b,c); },
+  setState:function(kind,msg){
+    
+
+
+    if(kind!=="pending" || !RO){ try{ renderDetail(null); }catch(e){} }
+    clearRouteLayer();
+    curRoute=null;
+    if(kind==="pending"){
+      if(RO){ roLoading(); }
+      else{ setEmpty(false); }
+    }else if(kind==="idle"){
+      if(RO){ roIdle(); }
+      else{ setEmpty(true); }
+    }else if(kind==="no-campus"){
+      setEmpty(true,"还没有校区坐标","登录后自动获取，或在跑步页点「地图选点」");
+    }else if(kind==="login"){
+      setEmpty(true,"登录后就能预览","计分跑要按本校打卡点生成，请先登录");
+    }else if(kind==="error"){
+      setEmpty(true,"这条没法预览",msg||"换个模式或参数再试");
+    }else if(kind==="no-track"){
+      setEmpty(true,RO?"没有取到这条的轨迹":"没有取到这条的路线",
+               msg||(RO?"服务端没有存这份轨迹文件":"换个模式或参数再试"));
+    }else{
+      setEmpty(true);
+    }
+    syncFitBtn();
+  },
+   
+  setSnap:function(on,val){
+    var wrap=document.getElementById("snapWrap");
+    var c=document.getElementById("snapChk");
+    c.checked=!!val;
+    c.disabled=!on;
+    wrap.classList.toggle("off",!on);
+  },
+   
+  setPointsBusy:function(on){
+    var b=document.getElementById("pointsBtn");
+    b.disabled=!!on;
+    b.textContent = on ? "预取中…" : "预取打卡点";
+  },
+  
+
+  fitRoute:function(){
+    if(routeLayer && routeLayer.getBounds){
+      map.fitBounds(routeLayer.getBounds(),{padding:[36,36]});
+      return true;
+    }
+    return false;
+  }
+};
+
+ 
+map.on("moveend", syncFitBtn);
+
+document.querySelectorAll("#tiler button").forEach(function(b){
+  b.addEventListener("click",function(){
+    if(curTiler===b.dataset.k)return;
+    buildTiler(b.dataset.k);
+     
+    if(curRoute)setRoute(curRoute);
+    else if(campusMark){
+      var ll=campusMark.getLatLng();
+      map.setView(ll, map.getZoom());
+    }
+  });
+});
+document.getElementById("fitBtn").addEventListener("click",function(){
+  if(routeLayer && routeLayer.getBounds){
+    map.fitBounds(routeLayer.getBounds(),{padding:[36,36]});
+  }
+});
+
+ 
+var bridge=null;
+if(window.qt && qt.webChannelTransport){
+  new QWebChannel(qt.webChannelTransport,function(ch){ bridge=ch.objects.bridge; });
+}
+document.getElementById("drawBtn").addEventListener("click",function(){
+  if(bridge && bridge.ask_draw){ bridge.ask_draw(); }
+});
+document.getElementById("pointsBtn").addEventListener("click",function(){
+  if(bridge && bridge.prefetch_points){ bridge.prefetch_points(); }
+});
+var snapChk=document.getElementById("snapChk");
+snapChk.addEventListener("change",function(){
+  if(bridge && bridge.set_snap){ bridge.set_snap(!!snapChk.checked); }
+});
+
+ 
+setTimeout(function(){ try{ map.invalidateSize(); }catch(e){} },60);
+setTimeout(function(){ try{ map.invalidateSize(); }catch(e){} },420);
+window.addEventListener("resize",function(){ try{ map.invalidateSize(); }catch(e){} });
+</script>
+</body>
+</html>

@@ -1,0 +1,2712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地图选点 · 画跑步路线</title>
+
+<script>(function(){try{
+  if(location.search.indexOf("theme=dark")>=0){
+    document.documentElement.setAttribute("data-theme","dark");
+  }
+}catch(e){}})();</script>
+
+<script>var MILE_MIN_M=2000,MILE_MAX_M=8000;
+
+
+var EMBED=(function(){try{return location.search.indexOf("embed=1")>=0;}catch(e){return false;}})();
+(function(){try{
+  var q=new URLSearchParams(location.search);
+  var lo=parseInt(q.get("min")||"",10), hi=parseInt(q.get("max")||"",10);
+  if(isFinite(lo)&&lo>0)MILE_MIN_M=lo;
+  if(isFinite(hi)&&hi>0)MILE_MAX_M=hi;
+}catch(e){}})();</script>
+<link rel="stylesheet" href="/web/leaflet/leaflet.css">
+<style>
+
+
+:root{--bg:#F2F6FA;--card:#FFFFFF;--line:#E4EAF2;--txt:#0F172A;--sub:#64748B;
+  --ac:#0EA5E9;--ac2:#0284C7;--onAc:#FFFFFF;--danger:#C84B31;--ok:#10B981;--warn:#F59E0B;
+  --field:#FFFFFF;--fieldLine:#CBD5E1;--gray:#F1F5F9;--grayTxt:#334155;--grayLine:#CBD5E1;
+  --hover:#F0F9FF;--rowBg:#FBFDFF;--sep:#F1F5F9;--mapBg:#E8F0F6;--h1:#16324F;
+  --tabBg:#F1F5F9;--tabOn:#FFFFFF;--tabOnTxt:#0284C7;--tabTxt:#475569;--tabHover:#E7EEF6;
+  --tilerBg:rgba(255,255,255,.95);--tilerTxt:#334155;--tilerHover:#F1F5F9;
+  --cardShadow:rgba(15,23,42,.04);--popShadow:rgba(15,23,42,.14);
+  --delBg:#FEF2F2;--delLine:#FBD5CC;--delHover:#FDE7E2;--tipBg:#FFFFFF;--tipTxt:#0F172A;
+  color-scheme:light;}
+html[data-theme="dark"]{--bg:#0A111E;--card:#131C2E;--line:#22304A;--txt:#E6EDF7;--sub:#93A3B8;
+  --ac:#38BDF8;--ac2:#0EA5E9;--onAc:#04141F;--danger:#F87171;--ok:#34D399;--warn:#FBBF24;
+  --field:#0F1B2E;--fieldLine:#2A3A57;--gray:#16233A;--grayTxt:#93A3B8;--grayLine:#22304A;
+  --hover:#182437;--rowBg:#16233A;--sep:#22304A;--mapBg:#0B1220;--h1:#E6EDF7;
+  --tabBg:#0F1B2E;--tabOn:#1B2A44;--tabOnTxt:#7DD3FC;--tabTxt:#93A3B8;--tabHover:#182437;
+  --tilerBg:rgba(15,23,42,.92);--tilerTxt:#93A3B8;--tilerHover:#182437;
+  --cardShadow:rgba(0,0,0,.35);--popShadow:rgba(0,0,0,.5);
+  --delBg:rgba(248,113,113,.12);--delLine:rgba(248,113,113,.4);--delHover:rgba(248,113,113,.2);
+  --tipBg:#1B2A44;--tipTxt:#E6EDF7;
+  color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);padding:12px;
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;}
+
+
+#layout{display:flex;gap:12px;align-items:flex-start;}
+#colA{flex:1 1 auto;min-width:0;}
+
+
+
+
+
+
+#colB{flex:0 0 380px;display:flex;flex-direction:column;gap:12px;
+  height:calc(100vh - 24px);overflow:hidden;}
+#routeCard{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+  padding-right:10px;scrollbar-width:thin;scrollbar-color:var(--line) transparent;}
+#routeCard::-webkit-scrollbar{width:6px;}
+#routeCard::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px;}
+#routeCard::-webkit-scrollbar-thumb:hover{background:var(--sub);}
+#routeCard::-webkit-scrollbar-track{background:transparent;}
+#opsCard{flex:0 0 auto;}
+@media (max-width:900px){
+  
+
+
+  body:not(.embed) #layout{flex-direction:column;}
+   
+  body:not(.embed) #colB{flex:1 1 auto;width:100%;height:auto;max-height:none;overflow:visible;}
+  body:not(.embed) #routeCard{overflow:visible;}
+}
+ 
+@media (max-width:700px){
+  body.embed{height:auto;overflow-y:auto;}
+  body.embed #layout{height:auto;flex-direction:column;}
+  body.embed #colA{height:auto;min-height:360px;}
+  body.embed #colB{height:auto;}
+  body.embed #mapWrap{min-height:300px;}
+}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px;box-shadow:0 2px 8px var(--cardShadow);}
+h1{font-size:15px;margin:0 0 10px;color:var(--h1);font-weight:700;}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;}
+.hint{color:var(--sub);font-size:12px;}
+select,input{font-family:inherit;font-size:13px;border-radius:8px;
+  border:1px solid var(--fieldLine);padding:6px 10px;color:var(--txt);background:var(--field);}
+button{font-family:inherit;font-size:13px;border-radius:8px;padding:6px 10px;
+  border:none;background:var(--ac);color:var(--onAc);font-weight:600;cursor:pointer;}
+button:hover{background:var(--ac2);}
+button.gray{background:var(--gray);color:var(--grayTxt);border:1px solid var(--grayLine);}
+button.gray:hover{background:var(--hover);}
+button.small{padding:4px 10px;font-size:12px;}
+
+
+#mapBox{height:calc(100vh - 275px);min-height:320px;
+  border:1px solid var(--line);border-radius:10px;background:var(--mapBg);}
+.leaflet-container{font:inherit;background:var(--mapBg);}
+
+
+
+html[data-theme="dark"] .leaflet-tile-pane{filter:brightness(.86) contrast(1.04) saturate(.92);}
+html[data-theme="dark"] body[data-tiler="vec"] .leaflet-tile-pane{
+  filter:invert(.92) hue-rotate(180deg) brightness(1.02) contrast(.94) saturate(.7);}
+.row{display:flex;gap:8px;margin-top:10px;align-items:flex-end;flex-wrap:wrap;}
+.row .fld{display:flex;flex-direction:column;gap:4px;}
+.row label{font-size:12px;color:var(--sub);}
+.row input{width:100%;}
+#mStatus{flex:1;color:var(--sub);font-size:12px;}
+#saveBtn{background:var(--ac);}
+ 
+.search{position:relative;flex:1;min-width:220px;display:flex;gap:6px;}
+.search input{flex:1;}
+.results{position:absolute;top:100%;left:0;right:0;margin-top:6px;z-index:1200;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  box-shadow:0 8px 24px var(--popShadow);max-height:230px;overflow-y:auto;}
+.results .it{padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--sep);
+  font-size:13px;line-height:1.35;}
+.results .it:last-child{border-bottom:none;}
+.results .it:hover{background:var(--hover);}
+.results .it b{display:block;font-weight:600;color:var(--txt);}
+.results .it span{color:var(--sub);font-size:11px;}
+.results .none{padding:10px;color:var(--sub);font-size:12px;}
+.hidden{display:none !important;}
+ 
+details.keybox{margin:-2px 0 10px;}
+details.keybox>summary{cursor:pointer;color:var(--sub);font-size:12px;
+  list-style:none;padding:2px 0;}
+details.keybox>summary::-webkit-details-marker{display:none;}
+details.keybox>summary:before{content:"▸ ";}
+details.keybox[open]>summary:before{content:"▾ ";}
+ 
+
+
+.savedList{display:flex;flex-direction:column;gap:6px;
+  max-height:min(46vh,360px);overflow-y:auto;}
+#paneSaved .hint{line-height:1.6;}
+.savedList .srow{display:flex;gap:6px;align-items:center;padding:6px 8px;
+  border:1px solid var(--line);border-radius:9px;background:var(--rowBg);}
+.savedList .srow .sname{flex:1;min-width:0;font-size:13px;font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
+.savedList .srow .smeta{color:var(--sub);font-size:11px;white-space:nowrap;}
+.savedList .srow button{padding:2px 8px;font-size:11px;}
+.savedList .srow .del{background:var(--delBg);color:var(--danger);
+  border:1px solid var(--delLine);}
+.savedList .srow .del:hover{background:var(--delHover);}
+ 
+.vdot{background:transparent;border:none;}
+.vdot i{display:block;width:14px;height:14px;border-radius:50%;
+  border:2px solid #fff;box-sizing:border-box;
+  box-shadow:0 1px 4px rgba(15,23,42,.5);}
+.vdot.leaflet-drag-target i{cursor:grabbing;}
+ 
+#mapWrap{position:relative;}
+#tilerBar{position:absolute;top:10px;right:10px;z-index:600;display:flex;gap:2px;
+  background:var(--tilerBg);border:1px solid var(--line);border-radius:9px;
+  padding:3px;box-shadow:0 2px 10px var(--popShadow);}
+#tilerBar .tbtn{background:transparent;color:var(--tilerTxt);font-weight:600;font-size:12px;
+  padding:5px 9px;border-radius:7px;border:none;cursor:pointer;}
+#tilerBar .tbtn:hover{background:var(--tilerHover);}
+#tilerBar .tbtn.on{background:var(--ac);color:var(--onAc);}
+#tilerBar .tbtn.on:hover{background:var(--ac2);}
+ 
+.tabs{display:flex;gap:4px;background:var(--tabBg);border-radius:9px;padding:3px;margin-bottom:8px;}
+.tabs .tab{flex:1;background:transparent;color:var(--tabTxt);font-weight:600;font-size:12px;
+  padding:6px 8px;border-radius:7px;border:none;cursor:pointer;}
+.tabs .tab:hover{background:var(--tabHover);}
+.tabs .tab.on{background:var(--tabOn);color:var(--tabOnTxt);box-shadow:0 1px 3px var(--popShadow);}
+ 
+.trkRow{display:flex;align-items:center;gap:6px;margin-top:7px;flex-wrap:wrap;}
+.trkRow>label{flex:0 0 38px;color:var(--sub);font-size:12px;white-space:nowrap;}
+.trkRow .hint{white-space:nowrap;}
+.trkRow input[type=range]{flex:1;min-width:90px;padding:0;border:none;background:transparent;}
+.trkRow input.mini{flex:1;min-width:0;font-size:12px;padding:5px 7px;}
+.trkRow input[type=number]{font-size:12px;padding:5px 7px;width:58px;}
+.trkRow select{font-size:12px;padding:5px 7px;}
+
+
+
+
+
+
+.sect{background:var(--rowBg);border:1px solid var(--line);border-radius:10px;
+  padding:8px 9px;margin-top:8px;}
+.sectT{font-size:11px;font-weight:700;color:var(--sub);letter-spacing:.04em;
+  margin-bottom:6px;}
+.btnRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.btnRow>button{flex:0 0 auto;}
+.btnRow>button.grow{flex:1 1 auto;}
+.chk{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);
+  margin-top:9px;cursor:pointer;user-select:none;}
+.chk input{margin:0;flex:0 0 auto;}
+
+
+.chkRow{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:9px;}
+.chkRow>.chk{margin-top:0;}
+ 
+#routeName{width:100%;}
+#runBtn{width:100%;padding:8px 10px;font-size:13px;font-weight:700;margin-top:8px;}
+ 
+.segRow{display:flex;gap:6px;align-items:center;}
+.segInfo{margin-top:6px;line-height:1.55;}
+ 
+details.tip{margin-top:9px;font-size:12px;color:var(--sub);}
+details.tip>summary{cursor:pointer;color:var(--ac2);font-weight:600;
+  list-style:none;padding:2px 0;}
+details.tip>summary::-webkit-details-marker{display:none;}
+details.tip>summary:before{content:"▸ ";}
+details.tip[open]>summary:before{content:"▾ ";}
+details.tip .tipBody{margin-top:6px;line-height:1.75;color:var(--sub);}
+details.tip .tipBody b{color:var(--txt);}
+ 
+.cpBar{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);}
+.cpRow{display:flex;gap:6px;align-items:center;}
+.cpRow .hint{flex:1;min-width:0;line-height:1.5;}
+
+
+
+
+body.embed{padding:0;height:100vh;overflow:hidden;}
+body.embed #layout{height:100vh;align-items:stretch;}
+body.embed #colA{height:100vh;display:flex;}
+body.embed #colB{height:100vh;}
+body.embed #campusH1,
+body.embed #keyBox{display:none;}
+
+
+#campusFold{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;}
+#campusFold>summary{cursor:pointer;font-size:12px;color:var(--ac2);font-weight:600;
+  list-style:none;padding:2px 0;user-select:none;}
+#campusFold>summary::-webkit-details-marker{display:none;}
+#campusFold>summary:before{content:"▸ ";}
+#campusFold[open]>summary:before{content:"▾ ";}
+#campusFold[open]>summary{margin-bottom:6px;}
+body.embed #campusCard{flex:1 1 auto;display:flex;flex-direction:column;
+  padding:10px 12px;border:none;border-radius:0;box-shadow:none;background:transparent;}
+body.embed #mapWrap{flex:1 1 auto;min-height:220px;
+  display:flex;flex-direction:column;}
+
+
+body.embed #mapBox{flex:1 1 auto;height:auto;min-height:0;}
+ 
+.leaflet-bar a, .leaflet-bar a:hover{background:var(--card);color:var(--txt);
+  border-bottom-color:var(--line);}
+.leaflet-bar a:hover{background:var(--hover);}
+.leaflet-container .leaflet-control-attribution{background:var(--tilerBg);color:var(--sub);}
+.leaflet-container .leaflet-control-attribution a{color:var(--ac2);}
+.leaflet-tooltip{background:var(--tipBg);color:var(--tipTxt);border:1px solid var(--line);
+  box-shadow:0 2px 8px var(--popShadow);}
+.leaflet-tooltip-top:before{border-top-color:var(--tipBg);}
+.leaflet-tooltip-bottom:before{border-bottom-color:var(--tipBg);}
+.leaflet-tooltip-left:before{border-left-color:var(--tipBg);}
+.leaflet-tooltip-right:before{border-right-color:var(--tipBg);}
+
+
+.cpSeq{background:transparent;border:none;}
+.cpSeqBox{width:18px;height:18px;line-height:17px;border-radius:50%;
+  background:var(--ac2);color:#fff;font-size:11px;font-weight:700;
+  text-align:center;border:1.5px solid #fff;
+  box-shadow:0 1px 4px var(--popShadow);}
+</style>
+</head>
+<body>
+<script>(function(){try{
+  if(location.search.indexOf("embed=1")>=0){document.body.classList.add("embed");}
+}catch(e){}})();</script>
+<div id="layout"><div id="colA">
+<div class="card" id="campusCard">
+  <h1 id="campusH1">地图选点 · 保存校区坐标</h1>
+  <div class="bar">
+    <div class="search">
+      <input id="mSearch" placeholder="搜索学校或地名，如：示例大学学院"
+             onkeydown="if(event.key==='Enter'){doSearch();event.preventDefault();}"
+             oninput="searchTimer&&clearTimeout(searchTimer);searchTimer=setTimeout(doSearch,600)">
+      <button class="gray small" onclick="doSearch()" id="mSearchBtn">搜索</button>
+      <div id="mResults" class="results hidden"></div>
+    </div>
+    <span class="hint" id="tilerName">高德矢量（最新）</span>
+    <button class="gray small" onclick="locateMe()">定位到当前位置</button>
+  </div>
+  
+  <div id="campusLibBox" class="bar" style="display:none;align-items:flex-start">
+    <span class="hint" style="width:100%;margin-bottom:4px">已保存校区（保存一次，所有账号可选）：</span>
+    <div id="campusLib" style="display:flex;flex-wrap:wrap;gap:6px;width:100%"></div>
+  </div>
+  
+  <details class="keybox" id="keyBox">
+    <summary>在线搜索需要“高德 Key”（点这里填写，免费申请 Web 服务 Key）</summary>
+    <div class="bar" style="margin:8px 0 0">
+      <input id="amapKey" placeholder="粘贴高德 Web 服务 Key（32 位字母数字）"
+             style="flex:1;min-width:240px">
+      <button class="small" onclick="saveAmapKey()">保存 Key</button>
+      <button class="gray small" onclick="clearAmapKey()">清除</button>
+      <span class="hint" id="keyState">未设置</span>
+    </div>
+  </details>
+  <div class="bar"><span class="hint" id="mapHint">点击地图选取校区中心；可缩放拖拽找学校</span></div>
+  
+  <div id="mapWrap">
+    <div id="mapBox"></div>
+    <div id="tilerBar">
+      <button class="tbtn on" data-tiler="vec" onclick="switchTiler('vec')" title="高德矢量路网（含注记）">矢量</button>
+      <button class="tbtn" data-tiler="sat" onclick="switchTiler('sat')" title="高德卫星影像（无注记，看清操场跑道）">卫星</button>
+      <button class="tbtn" data-tiler="satlab" onclick="switchTiler('satlab')" title="卫星影像 + 路网注记">卫星+路网</button>
+    </div>
+  </div>
+  <details id="campusFold" open>
+    <summary>校区坐标（点地图选点 / 手动微调）</summary>
+    <div class="row">
+    <div class="fld" style="flex:1.6"><label>校区名（已保存的直接选）</label>
+      <input id="mCampusName" list="campusNameList" autocomplete="off"
+             placeholder="如：示例大学学院 主校区"></div>
+    
+    <datalist id="campusNameList"></datalist>
+    <div class="fld" style="flex:1"><label>城市（记录 address 用）</label>
+      <input id="mCity" placeholder="如：泉州市"></div>
+    <div class="fld" style="width:170px"><label>纬度 WGS-84（可手填）</label>
+      <input id="mLat" placeholder="30.982545" oninput="onCoordInput(false)"></div>
+    <div class="fld" style="width:170px"><label>经度 WGS-84（可手填）</label>
+      <input id="mLon" placeholder="120.321300" oninput="onCoordInput(true)"></div>
+  </div>
+  <div class="row">
+    <span class="hint" id="mStatus" style="flex:1">未选点</span>
+    <button id="saveBtn" class="small" onclick="saveCampusPoint()">保存校区坐标</button>
+  </div>
+  </details>
+</div>
+</div>
+<div id="colB">
+
+
+<div class="card" id="routeCard">
+  <h1>画跑步路线（自定义轨迹）</h1>
+  <div class="tabs">
+    <button class="tab on" id="tabBtnDraw" onclick="switchRouteTab('draw')">手绘拐点</button>
+    <button class="tab" id="tabBtnTrack" onclick="switchRouteTab('track')">操场混合</button>
+    <button class="tab" id="tabBtnSaved" onclick="switchRouteTab('saved')">路线库</button>
+  </div>
+
+  
+  <div id="paneDraw">
+    <div class="sect">
+      <div class="sectT">画线</div>
+      <div class="btnRow">
+        <button id="drawBtn" class="small" onclick="toggleDraw()">开始画线</button>
+        <button class="gray small" onclick="undoVertex()" title="去掉最后一个拐点">撤销一步</button>
+        <button class="gray small" onclick="clearRoute()" title="清空整条线，重新画">清空</button>
+      </div>
+      <div class="chkRow">
+        <label class="chk">
+          
+          <input type="checkbox" id="closedChk" onchange="redrawRoute()"> 闭环（终点回到起点）
+        </label>
+        
+        <label class="chk" title="按曲线显示拐点之间的路径（与真正生成的轨迹同一套平滑，不改变拐点位置）">
+          <input type="checkbox" id="smoothChk" checked onchange="onSmoothToggle(this)"> 平滑曲线
+        </label>
+      </div>
+    </div>
+    
+    <details class="tip">
+      <summary>画好的线怎么改？</summary>
+      <div class="tipBody">
+        <b>拖</b>蓝点＝挪位置 · <b>双击线身</b>（或右键）＝在这段中间插一个拐点 ·
+        <b>点蓝点</b>＝「从此往后重画 / 删掉这个点」·
+        载入的路线点「接着画」就在<b>末尾续接</b>。
+      </div>
+    </details>
+  </div>
+
+  
+  <div id="paneTrack" class="hidden">
+    <div class="sect">
+      <div class="sectT">跑道</div>
+      <div class="btnRow">
+        <button class="gray small grow" id="trkCenterBtn" onclick="toggleTrkPick()">点地图选操场中心</button>
+        <button class="small" onclick="buildTrack()" title="按上面的参数生成操场线">一键导入</button>
+        
+        <button class="gray small" onclick="clearRoute()" title="清空当前路线（含前段/后段），参数保留，可重新导入">清空</button>
+      </div>
+      <div class="trkRow">
+        <label>规格</label>
+        <select id="trkSpec" onchange="onTrkSpecChange()">
+          <option value="200">200 m</option>
+          <option value="300">300 m</option>
+          <option value="400" selected>400 m</option>
+        </select>
+        <label style="flex:0 0 auto">半径</label>
+        <input id="trkRadius" type="number" min="8" max="60" step="0.5" value="36.5" oninput="onTrkEdit()">
+        <span class="hint" id="trkGeom" style="margin-left:auto">—</span>
+      </div>
+      <div class="trkRow">
+        <label>方向</label>
+        <input id="trkDir" type="range" min="0" max="359" step="1" value="0" oninput="onTrkDir(this.value)">
+        <input id="trkDirNum" type="number" min="0" max="359" step="1" value="0" oninput="onTrkDir(this.value)">
+        <span class="hint">°</span>
+      </div>
+      <div class="trkRow">
+        <label>道次</label>
+        <select id="trkLane" onchange="onTrkEdit()"></select>
+        <span class="hint" id="trkLapLen">—</span>
+        <label class="hint" style="display:flex;align-items:center;gap:4px;margin-left:auto">
+          <input type="checkbox" id="trkCw" onchange="onTrkEdit()"> 顺时针
+        </label>
+      </div>
+      <div class="trkRow">
+        <label>圈数</label>
+        <input id="trkLaps" type="number" min="1" max="250" step="1" value="6" oninput="onTrkEdit()">
+        <span class="hint" id="trkTotal" style="flex:1;white-space:normal">—</span>
+        
+        <label class="hint" style="display:flex;align-items:center;gap:4px;flex:0 0 auto"
+               title="只影响手画的前段/后段；操场圈是按一圈 L 米算出来的圆弧，不做平滑">
+          <input type="checkbox" id="smoothChk2" checked onchange="onSmoothToggle(this)"> 平滑曲线
+        </label>
+      </div>
+      
+      <div class="trkRow">
+        <label>起点</label>
+        <button class="small" id="trkStartBtn" onclick="toggleTrkStartPick()">点地图设起点</button>
+        <button class="gray small" onclick="resetTrkStart()" title="回到标准起跑线">复位</button>
+        <span class="hint" id="trkStartInfo" style="flex:1;min-width:0;white-space:normal">标准起跑线</span>
+      </div>
+      <div class="hint" id="trkInfo" style="margin-top:8px;line-height:1.5">
+        先点「点地图选操场中心」，在地图上定跑道中心。
+      </div>
+    </div>
+
+    
+    <div class="sect">
+      <div class="sectT">前段 / 后段（可选，接在操场前后）</div>
+      <div class="segRow">
+        <button class="small" id="headBtn" onclick="toggleHeadDraw()">画前段</button>
+        <button class="gray small" onclick="undoHead()" title="撤销前段最后一个点">撤销</button>
+        <button class="gray small" onclick="clearHead()" title="清除整段前段">清除</button>
+      </div>
+      <div class="hint segInfo" id="headInfo">前段：未画</div>
+      <div class="segRow" style="margin-top:10px">
+        <button class="small" id="tailBtn" onclick="toggleTailDraw()">画后段</button>
+        <button class="gray small" onclick="undoTail()" title="撤销后段最后一个点">撤销</button>
+        <button class="gray small" onclick="clearTail()" title="清除整段后段">清除</button>
+      </div>
+      <div class="hint segInfo" id="tailInfo">后段：未画</div>
+      <details class="tip">
+        <summary>前段/后段是怎么接的？</summary>
+        <div class="tipBody">
+          前段：<b>先在操场边点一下</b>（这里接操场），再一路往外点，
+          <b>最后一个点就是跑步起点</b>——路线是 起点 → 操场 → 跑 N 圈，不会闭合。
+          后段：操场跑完接着画到打卡点。改圈数/方向/道次会自动重算，两段都不会丢；
+          前段的<b>绿点</b>和后段的<b>橙点</b>可以直接<b>拖动</b>，点一下圆点还能<b>删掉那一个点</b>。
+          <br>起点：不画前段时，点「点地图设起点」在跑道上点一下即可改起跑位置（圈长不变）。
+        </div>
+      </details>
+    </div>
+  </div>
+
+  
+  <div id="paneSaved" class="hidden">
+    <div class="bar" style="margin-bottom:8px">
+      <span class="hint" id="savedInfo" style="flex:1">读取中…</span>
+      <button class="gray small" onclick="loadRoutes()">刷新</button>
+    </div>
+    <div id="savedList" class="savedList"></div>
+  </div>
+</div>
+
+
+<div class="card" id="opsCard">
+  <input id="routeName" placeholder="路线名，如：绕操场一圈">
+  <button id="runBtn" onclick="useRoute()">用这条线去跑</button>
+  <div class="btnRow" style="margin-top:6px">
+    <button class="gray small grow" onclick="saveRoute()">保存路线</button>
+    <button class="gray small" onclick="reverseRoute()"
+            title="把整条线的行进方向倒过来（起点 → 终点 变成 终点 → 起点）">反向</button>
+  </div>
+  <div class="hint" id="routeInfo" style="margin-top:8px;line-height:1.55">
+    未画线：点“开始画线”后在地图上依次点击路线拐点
+  </div>
+  
+  <div class="cpBar">
+    <div class="cpRow">
+      <span class="hint" id="cpInfo">打卡点：未加载</span>
+      <button class="gray small" onclick="focusPoints(false)"
+              title="把地图缩放到本校区打卡点（手上有缓存就直接对准，不再请求；画线前先用它对准）">定位</button>
+      <button class="gray small" onclick="loadPoints(true)" title="重新拉取本校区打卡点（会消耗限流额度 3 次/5 分钟）">刷新</button>
+      <button class="gray small" onclick="resetPool()" title="清空本地攒下来的历史打卡点池（只清缓存，不影响本次下发）">清池</button>
+    </div>
+    <div class="hint" id="trkCpInfo" style="margin-top:6px">覆盖：未加载</div>
+  </div>
+</div>
+
+
+</div>
+</div>
+
+<script src="/web/leaflet/leaflet.js"></script>
+
+<script src="/qwebchannel.js"></script>
+<script>
+var map=null,mapMarker=null,curLayer=null,curTiler="vec",mapPoint=null,mapData={};
+
+
+
+var MAP_TILERS={
+  vec:{name:"高德矢量（最新）",gcj:true,maxZoom:19,layers:[
+    {url:"https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",
+     opts:{subdomains:"1234",maxNativeZoom:18}}]},
+  sat:{name:"高德卫星",gcj:true,maxZoom:19,layers:[
+    {url:"https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}",
+     opts:{subdomains:"1234",maxNativeZoom:18}}]},
+  satlab:{name:"高德卫星+路网",gcj:true,maxZoom:19,layers:[
+    {url:"https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}",
+     opts:{subdomains:"1234",maxNativeZoom:18}},
+    {url:"https://webst0{s}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}",
+     opts:{subdomains:"1234",maxNativeZoom:18,opacity:.9}}]}
+};
+ 
+var _MAP_A=6378245.0,_MAP_EE=0.00669342162296594323;
+function _mapOutOfChina(lat,lon){return lon<72.004||lon>137.8347||lat<0.8293||lat>55.8271;}
+function _mapTf(x,y){var r=-100.0+2.0*x+3.0*y+0.2*y*y+0.1*x*y+0.2*Math.sqrt(Math.abs(x));
+  r+=(20.0*Math.sin(6.0*x*Math.PI)+20.0*Math.sin(2.0*x*Math.PI))*2.0/3.0;
+  r+=(20.0*Math.sin(y*Math.PI)+40.0*Math.sin(y/3.0*Math.PI))*2.0/3.0;
+  r+=(160.0*Math.sin(y/12.0*Math.PI)+320.0*Math.sin(y*Math.PI/30.0))*2.0/3.0;return r;}
+function _mapTg(x,y){var r=300.0+x+2.0*y+0.1*x*x+0.1*x*y+0.1*Math.sqrt(Math.abs(x));
+  r+=(20.0*Math.sin(6.0*x*Math.PI)+20.0*Math.sin(2.0*x*Math.PI))*2.0/3.0;
+  r+=(20.0*Math.sin(x*Math.PI)+40.0*Math.sin(x/3.0*Math.PI))*2.0/3.0;
+  r+=(150.0*Math.sin(x/12.0*Math.PI)+300.0*Math.sin(x/30.0*Math.PI))*2.0/3.0;return r;}
+function wgs2gcj(lat,lon){
+  if(_mapOutOfChina(lat,lon))return [lat,lon];
+  var dlat=_mapTf(lon-105.0,lat-35.0),dlng=_mapTg(lon-105.0,lat-35.0);
+  var radlat=lat/180.0*Math.PI,magic=Math.sin(radlat);magic=1-_MAP_EE*magic*magic;
+  var sm=Math.sqrt(magic);
+  dlat=(dlat*180.0)/((_MAP_A*(1-_MAP_EE))/(magic*sm)*Math.PI);
+  dlng=(dlng*180.0)/(_MAP_A/sm*Math.cos(radlat)*Math.PI);
+  return [lat+dlat,lon+dlng];}
+function gcj2wgs(lat,lon){
+  if(_mapOutOfChina(lat,lon))return [lat,lon];
+  var wLat=lat,wLon=lon;
+  for(var i=0;i<6;i++){
+    var g=wgs2gcj(wLat,wLon);
+    wLat+=lat-g[0];wLon+=lon-g[1];
+    if(Math.abs(lat-g[0])<1e-10&&Math.abs(lon-g[1])<1e-10)break;}
+  return [wLat,wLon];}
+function _tcfg(){return MAP_TILERS[curTiler]||MAP_TILERS.vec;}
+function isGcj(){return !!_tcfg().gcj;}
+function toMapCoord(lat,lon){
+  if(isGcj()){var g=wgs2gcj(lat,lon);return {lat:g[0],lon:g[1]};}
+  return {lat:lat,lon:lon};}
+function addTiler(name){
+  if(!map)return;
+  if(!MAP_TILERS[name])name="vec";
+  if(curLayer){map.removeLayer(curLayer);curLayer=null;}
+  curTiler=name;
+  var t=MAP_TILERS[name];
+  curLayer=L.layerGroup();
+  t.layers.forEach(function(l,i){
+    
+    var opts=Object.assign({maxZoom:t.maxZoom,
+                            attribution:i===0?"&copy; 高德地图":""},l.opts||{});
+    curLayer.addLayer(L.tileLayer(l.url,opts));
+  });
+  curLayer.addTo(map);
+  
+  var btns=document.querySelectorAll("#tilerBar .tbtn");
+  for(var i=0;i<btns.length;i++){
+    btns[i].className="tbtn"+(btns[i].getAttribute("data-tiler")===name?" on":"");
+  }
+  var nm=document.getElementById("tilerName");
+  if(nm){nm.textContent=t.name;}
+  
+  document.body.setAttribute("data-tiler",name);
+  document.getElementById("mapHint").textContent=
+    EMBED
+      ? ((name==="sat"||name==="satlab")
+          ? "卫星影像：找操场跑道最直观（右侧「操场 / 混合路线」可一键铺跑道）"
+          : "搜索学校名定位，再用右侧工具画路线（底图 GCJ-02，保存的是 WGS-84）")
+      : ((name==="sat"||name==="satlab")
+          ? "卫星影像（GCJ-02，选点自动转 WGS-84）：看操场跑道最直观，点跑道中心即可"
+          : "高德底图为 GCJ-02，选点已自动转为 WGS-84 保存");}
+function switchTiler(name){
+  if(typeof name!=="string"){
+    
+    var sel=document.getElementById("mapTiler");
+    name=(sel&&sel.value)||curTiler;
+  }
+  if(name===curTiler&&curLayer){return;}   
+  addTiler(name);
+  
+  
+  if(mapPoint){var mm=toMapCoord(mapPoint.lat,mapPoint.lon);placeMarker(mm.lat,mm.lon);}
+  if(typeof redrawRoute==="function"){redrawRoute();}
+  if(typeof drawPoints==="function"){drawPoints();}
+  if(typeof trkRedraw==="function"){trkRedraw();}
+}
+function placeMarker(lat,lon){
+  if(!map)return;
+  if(!mapMarker){
+    mapMarker=L.circleMarker([lat,lon],{radius:9,color:"#fff",weight:3,
+      fillColor:"#C84B31",fillOpacity:.9});
+    mapMarker.addTo(map);
+  }else{mapMarker.setLatLng([lat,lon]);}
+}
+function setCoordInputs(lat,lon){
+  document.getElementById("mLat").value=lat.toFixed(6);
+  document.getElementById("mLon").value=lon.toFixed(6);
+}
+function setStatus(s){document.getElementById("mStatus").textContent=s;}
+
+async function init(){
+  var d={ok:false,logged:false,campus:"",city:""};
+  try{
+    var r=await fetch("/api/campus",{cache:"no-store"});
+    d=await r.json();
+  }catch(e){}
+  mapData=d;
+  
+
+  
+
+
+  if(EMBED && !_campusForced){
+    var _cf0=document.getElementById("campusFold");
+    if(_cf0){ _cf0.removeAttribute("open"); }
+  }
+  renderCampusLib(d.library);
+  var _nmBox=document.getElementById("mCampusName");
+  _nmBox.value=d.campus||"";
+  _nmBox.addEventListener("change",onCampusNamePicked);
+  _nmBox.addEventListener("input",onCampusNamePicked);
+  document.getElementById("mCity").value=d.city||"";
+  if(!d.logged){setStatus("未登录：登录后才能保存校区坐标");}
+  var lat=d.lat,lon=d.lon,zoom=17,hadCoord=(lat!=null&&lon!=null);
+  if(!hadCoord){
+    if(navigator.geolocation){
+      try{
+        
+
+        var pos=await Promise.race([
+          new Promise(function(res,rej){navigator.geolocation.getCurrentPosition(res,rej,
+            {enableHighAccuracy:true,timeout:2500});}),
+          new Promise(function(res){setTimeout(function(){res(null);},3000);})
+        ]);
+        if(pos&&pos.coords){
+          lat=pos.coords.latitude;lon=pos.coords.longitude;
+          setStatus("已定位到当前位置，点击地图可微调");
+        }
+      }catch(e){}
+    }
+    if(lat==null||lon==null){lat=35.0;lon=105.0;zoom=4;
+      setStatus("未定位：缩放到你的学校后点击地图选点");}
+  }
+  if(!map){
+    map=L.map("mapBox",{zoomControl:true}).setView(
+      (function(){var mc=toMapCoord(lat,lon);return [mc.lat,mc.lon];})(),zoom);
+    map.on("click",function(e){
+      if(trkPick){setTrkCenterFromMap(e.latlng);return;}
+      if(trkStartPick){setTrkStartFromMap(e.latlng);return;}
+      if(headMode){addHeadVertex(e.latlng);return;}
+      if(tailMode){addTailVertex(e.latlng);return;}
+      if(drawMode){addVertex(e.latlng);return;}
+      
+
+
+
+      if(EMBED){
+        var _cf=document.getElementById("campusFold");
+        if(!(_cf && _cf.hasAttribute("open"))){
+          setRouteInfo("要在地图上加点，先点上面的「开始画线」");
+          return;
+        }
+      }
+      var p;
+      if(isGcj()){var w=gcj2wgs(e.latlng.lat,e.latlng.lng);p={lat:w[0],lon:w[1]};}
+      else{p={lat:e.latlng.lat,lon:e.latlng.lng};}
+      mapPoint=p;
+      placeMarker(e.latlng.lat,e.latlng.lng);
+      setCoordInputs(p.lat,p.lon);
+      setStatus("已选点：表单坐标为 WGS-84，可直接保存（要画路线请点下方“开始画线”）");
+    });
+    addTiler("vec");
+  }else{
+    var mc=toMapCoord(lat,lon);
+    map.setView([mc.lat,mc.lon],zoom);
+  }
+  if(hadCoord){
+    mapPoint={lat:d.lat,lon:d.lon};
+    var mc2=toMapCoord(d.lat,d.lon);
+    placeMarker(mc2.lat,mc2.lon);
+    setCoordInputs(d.lat,d.lon);
+    setStatus("已加载当前校区坐标，可直接保存，或点击地图重新选点");
+  }
+  
+
+  if(routeVerts.length){ redrawRoute(); }
+
+  
+
+
+
+
+
+
+  if(EMBED){
+    
+
+    setTimeout(function(){
+      if(location.search.indexOf("route=")>=0){
+        loadPoints(false).then(function(){ if(cpData.length){ drawPoints(); } });
+      }else{
+        focusPoints(false);
+      }
+    },400);
+  }
+}
+
+ 
+var _campusForced=false;
+function expandCampus(){
+  _campusForced=true;
+  var d=document.getElementById("campusFold");
+  if(!d) return;
+  d.setAttribute("open","");
+  try{ d.scrollIntoView({block:"nearest"}); }catch(e){}
+   
+  if(drawMode){ toggleDraw(); }
+  headMode=false; if(typeof syncHeadBtn==="function") syncHeadBtn();
+  tailMode=false; if(typeof syncTailBtn==="function") syncTailBtn();
+  setStatus("点击地图选择校区中心，选好点「保存校区坐标」");
+}
+
+function locateMe(){
+  if(!navigator.geolocation){setStatus("当前环境不支持定位，请直接点击地图选点");return;}
+  navigator.geolocation.getCurrentPosition(function(p){
+    var lat=p.coords.latitude,lon=p.coords.longitude;
+    mapPoint={lat:lat,lon:lon};
+    var mc=toMapCoord(lat,lon);
+    map.setView([mc.lat,mc.lon],17);
+    placeMarker(mc.lat,mc.lon);
+    setCoordInputs(lat,lon);
+    setStatus("已定位（WGS-84），可微调后保存");
+  },function(){setStatus("定位失败：请检查定位权限，或直接点击地图选点");},
+    {enableHighAccuracy:true,timeout:8000});
+}
+
+
+
+
+var searchTimer=null;
+var searchToken=0;       
+
+function renderResults(items,err){
+  var box=document.getElementById("mResults");
+  box.innerHTML="";
+  if(err){box.innerHTML='<div class="none">'+esc(String(err))+'</div>';}
+  else if(!items.length){box.innerHTML='<div class="none">没有找到匹配地点，可直接点地图或手填经纬度</div>';}
+  else{
+    items.forEach(function(it,i){
+      var d=document.createElement("div");
+      d.className="it";
+      var nm=String(it.name||"");
+      var short=nm.length>46?nm.slice(0,46)+"…":nm;
+      d.innerHTML='<b>'+esc(short)+'</b><span>'+esc(it.src||"")+
+        " · "+Number(it.lat).toFixed(5)+", "+Number(it.lon).toFixed(5)+"</span>";
+      d.onclick=(function(r){return function(){pickResult(r);};})(it);
+      box.appendChild(d);
+    });
+  }
+  box.classList.remove("hidden");
+}
+
+function esc(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+async function doSearch(){
+  var kw=document.getElementById("mSearch").value.trim();
+  var box=document.getElementById("mResults");
+  if(kw.length<1){box.classList.add("hidden");return;}
+  var btn=document.getElementById("mSearchBtn");
+  
+
+
+  var tk=++searchToken;
+  btn.disabled=true;btn.textContent="搜索中…";
+  setStatus("正在搜索“"+kw+"”…");
+  var items=[];
+  try{
+    var res=await fetch("/api/geocode?q="+encodeURIComponent(kw),{cache:"no-store"});
+    var d=await res.json();
+    items=(d&&d.items)||[];
+  }catch(e){
+    items=[];
+  }
+  if(tk!==searchToken) return;
+  if(items.length){
+    renderResults(items,"");
+    setStatus("找到 "+items.length+" 个地点（本地校区表），点一条即可定位");
+    btn.disabled=false;btn.textContent="搜索";
+    return;
+  }
+  
+
+  setStatus("本地校区表没收录，正在联网找“"+kw+"”…（最多几秒）");
+  btn.textContent="联网搜索…";
+  try{
+    var r2=await fetch("/api/geocode?q="+encodeURIComponent(kw)+"&online=1",{cache:"no-store"});
+    var d2=await r2.json();
+    var got=(d2&&d2.items)||[];
+    if(tk!==searchToken) return;
+    if(got.length){
+      renderResults(got,"");
+      setStatus("找到 "+got.length+" 个地点（在线），点一条即可定位");
+    }else if(d2&&d2.online===false){
+      var info=(d2&&d2.msg)||"在线搜索连不上";
+      if(d2&&d2.key_set){
+        renderResults([],info+"：可直接点地图，或手填下面的经纬度");
+        setStatus("在线搜索不可用（Key 无效或额度用尽）："+info);
+      }else{
+        renderResults([],info+"。要搜任意地名，请点上方“在线搜索需要“高德 Key””填一个免费 Key");
+        setStatus("未设置高德 Key：目前只能搜已收录/搜过的地点");
+      }
+    }else{
+      renderResults([],"没有找到匹配地点，可直接点地图或手填经纬度");
+      setStatus("没搜到，可直接点地图或手填经纬度");
+    }
+  }catch(e){
+    if(tk!==searchToken) return;
+    renderResults([],"搜索失败：地图服务没响应，可直接点地图或手填经纬度");
+    setStatus("搜索失败");
+  }finally{
+    if(tk===searchToken){btn.disabled=false;btn.textContent="搜索";}
+  }
+}
+
+function pickResult(it,force){
+  document.getElementById("mResults").classList.add("hidden");
+  var lat=Number(it.lat),lon=Number(it.lon);
+  if(!isFinite(lat)||!isFinite(lon)){return;}
+  mapPoint={lat:lat,lon:lon};
+  var mc=toMapCoord(lat,lon);
+  map.setView([mc.lat,mc.lon],17);
+  placeMarker(mc.lat,mc.lon);
+  setCoordInputs(lat,lon);
+  var nmBox=document.getElementById("mCampusName");
+  if(force||!nmBox.value.trim()){nmBox.value=String(it.name||"").slice(0,40);}
+  
+
+  var cityBox=document.getElementById("mCity");
+  if(cityBox&&(force||!cityBox.value.trim())&&it.city){cityBox.value=String(it.city);}
+  setStatus("已定位到“"+String(it.name||"").slice(0,30)+"”，可再点地图微调后保存");
+}
+
+
+
+
+function renderCampusLib(lib){
+  var box=document.getElementById("campusLibBox");
+  var list=document.getElementById("campusLib");
+  if(!box||!list)return;
+  list.innerHTML="";
+   
+  var dl=document.getElementById("campusNameList");
+  if(dl){
+    dl.innerHTML="";
+    var seenC={};
+    (lib||[]).forEach(function(it){
+      var nm=String(it.name||"").trim();
+      if(!nm||seenC[nm]){return;}
+      seenC[nm]=1;
+      var o=document.createElement("option");
+      o.value=nm;
+      o.label=(it.city?it.city+" · ":"")+Number(it.lat).toFixed(4)+","+Number(it.lon).toFixed(4);
+      dl.appendChild(o);
+    });
+  }
+  if(!lib||!lib.length){box.style.display="none";return;}
+  box.style.display="flex";
+  lib.forEach(function(it){
+    var b=document.createElement("button");
+    b.className="gray small";
+    b.textContent=(it.name||it.id||"未命名")+(it.city?(" · "+it.city):"");
+    b.title=Number(it.lat).toFixed(6)+", "+Number(it.lon).toFixed(6)
+           +"\n点击回填到地图，再点「保存校区坐标」应用到当前账号";
+    b.onclick=function(){
+      pickResult({name:it.name,lat:it.lat,lon:it.lon,city:it.city});
+      setStatus("已回填「"+(it.name||it.id)+"」，点「保存校区坐标」应用到当前账号");
+    };
+    list.appendChild(b);
+  });
+}
+
+
+
+var _libGuard=false;
+function _libEntryByName(name){
+  var nm=String(name||"").trim().toLowerCase().replace(/\s+/g,"");
+  if(!nm){return null;}
+  var lib=(mapData&&mapData.library)||[];
+  for(var i=0;i<lib.length;i++){
+    var it=lib[i];
+    var k=String(it&&it.name||"").trim().toLowerCase().replace(/\s+/g,"");
+    if(k&&k===nm){return it;}
+  }
+  return null;
+}
+function onCampusNamePicked(){
+  if(_libGuard){return;}
+  var box=document.getElementById("mCampusName");
+  var it=_libEntryByName(box&&box.value);
+  if(!it){return;}
+  _libGuard=true;
+  try{
+    pickResult({name:it.name,lat:it.lat,lon:it.lon,city:it.city},true);
+    setStatus("已套用已保存校区「"+(it.name||"")+"」的坐标，可直接保存或点地图微调");
+  }finally{_libGuard=false;}
+}
+
+
+
+var _coordGuard=false;
+
+function _num(s){var v=parseFloat(String(s).replace(/[^0-9.\-]/g,""));return isFinite(v)?v:null;}
+
+function onCoordInput(which){
+  if(_coordGuard)return;
+  var elLat=document.getElementById("mLat"),elLon=document.getElementById("mLon");
+  var rawLat=elLat.value.trim(),rawLon=elLon.value.trim();
+  var lat=_num(rawLat),lon=_num(rawLon);
+   
+  if((rawLat.indexOf(",")>=0||rawLat.indexOf(" ")>=0)&&lat===null){
+    var p=rawLat.split(/[,，;；\s]+/).filter(Boolean);
+    if(p.length>=2){
+      lat=_num(p[0]);lon=_num(p[1]);
+      _coordGuard=true;elLat.value=lat.toFixed(6);elLon.value=lon.toFixed(6);_coordGuard=false;
+      rawLat=String(lat);rawLon=String(lon);
+    }
+  }
+  if(lat===null||lon===null){setStatus("纬度/经度都要填数字，例如 30.982545 和 120.321300");return;}
+  if(lat<-90||lat>90||lon<-180||lon>180){
+    setStatus("坐标超出地球范围：纬度 -90~90，经度 -180~180");return;}
+  if(_mapOutOfChina(lat,lon)){
+    setStatus("该坐标不在中国境内（WGS-84 下 lon 72~137.8 / lat 0.8~55.8），提交大概率会被拒");return;}
+  mapPoint={lat:lat,lon:lon};
+  var mc=toMapCoord(lat,lon);
+  if(map){map.setView([mc.lat,mc.lon],17);placeMarker(mc.lat,mc.lon);}
+  setStatus("已按手填坐标定位，可直接保存；点地图可微调");
+}
+
+ 
+document.addEventListener("click",function(e){
+  var box=document.getElementById("mResults");
+  if(!box||box.classList.contains("hidden"))return;
+  if(!e.target.closest||!e.target.closest(".search")){box.classList.add("hidden");}
+});
+
+async function saveCampusPoint(){
+  if(!mapPoint){setStatus("请先在地图上点击选取坐标");return;}
+  var name=document.getElementById("mCampusName").value.trim();
+  var city=document.getElementById("mCity").value.trim();
+  if(!name){setStatus("请填写校区名（如：示例大学学院 主校区）");
+    document.getElementById("mCampusName").focus();return;}
+  var btn=document.getElementById("saveBtn");
+  btn.disabled=true;
+  try{
+    var res=await fetch("/api/campus",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({unid:(mapData&&mapData.unid)||0,
+        name:name,city:city,lat:mapPoint.lat,lon:mapPoint.lon})});
+    res=await res.json();
+    if(res.ok){
+      setStatus("校区坐标已保存（unid="+res.unid+"），下次提交自动生效");
+      if(res.library){mapData.library=res.library;renderCampusLib(res.library);}
+       
+      try{
+        if(window.qtBridge){window.qtBridge.campus_saved(String(name),Number(mapPoint.lat),Number(mapPoint.lon),String(city));}
+      }catch(e){}
+    }else{setStatus("保存失败："+(res.msg||"未知错误"));}
+  }catch(e){setStatus("保存异常："+e);}
+  finally{btn.disabled=false;}
+}
+
+
+
+
+
+var drawMode=false, routeVerts=[], routeLine=null, routeHalo=null, routeDots=[];
+
+
+
+var smoothState=true;
+var cpData=[], cpLayer=null;
+
+function _llWgs(latlng){
+  if(isGcj()){var w=gcj2wgs(latlng.lat,latlng.lng);return [w[0],w[1]];}
+  return [latlng.lat,latlng.lng];
+}
+function _hav(a,b){
+  var R=6371000,p1=a[0]*Math.PI/180,p2=b[0]*Math.PI/180;
+  var dp=p2-p1,dl=(b[1]-a[1])*Math.PI/180;
+  var h=Math.sin(dp/2)*Math.sin(dp/2)+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)*Math.sin(dl/2);
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function _closedNow(){var c=document.getElementById("closedChk");return !!(c&&c.checked);}
+function routeLenM(){
+  var n=routeVerts.length; if(n<2)return 0;
+  var d=0,i;
+  for(i=1;i<n;i++){d+=_hav(routeVerts[i-1],routeVerts[i]);}
+  if(_closedNow()&&n>2){d+=_hav(routeVerts[n-1],routeVerts[0]);}
+  return d;
+}
+function setRouteInfo(s){document.getElementById("routeInfo").textContent=s;}
+
+
+
+
+
+
+function syncDrawBtn(){
+  var b=document.getElementById("drawBtn");
+  if(!b)return;
+  b.textContent = drawMode ? "结束画线"
+    : (routeVerts.length ? "接着画" : "开始画线");
+  b.style.background = drawMode ? "#10B981" : "";
+  b.title = drawMode ? "退出画线模式（已加的点会保留）"
+    : (routeVerts.length
+      ? "在已画好的线末尾继续加点；想改中间形状就拖蓝点、双击线身插点、点蓝点删/截断"
+      : "在地图上依次点击拐点");
+}
+function toggleDraw(){
+  drawMode=!drawMode;
+  syncDrawBtn();
+  if(map){map.getContainer().style.cursor=drawMode?"crosshair":"";}
+  if(!drawMode){
+    
+
+    if(routeVerts.length){updateRouteInfo();}else{setRouteInfo("未画线");}
+    return;
+  }
+  if(routeFromTrack){
+    
+
+    setRouteInfo("注意：这是操场生成的线，点地图加点后会变成手绘线"
+      +((headVerts.length||tailVerts.length)?"（前段/后段会一起丢掉）":"（圈数/道次不再自动跟随）")
+      +"；只想改形状的话，留在“操场 / 混合路线”页改参数就行。");
+  }else{
+    setRouteInfo(routeVerts.length
+      ?"画线中：点地图加拐点（接在最末尾），点「结束画线」收工"
+      :"画线中：在地图上依次点击拐点，点「结束画线」收工");
+  }
+}
+function addVertex(latlng){
+  
+  
+  if(routeFromTrack){
+    resetSegments();
+    setStatus("已从操场线变成手绘线：圈数/道次不再自动跟随（操场页的“一键导入”可以重建）");
+  }
+  routeFromTrack=false;          
+  routeVerts.push(_llWgs(latlng));
+  redrawRoute();
+}
+function undoVertex(){
+  if(!routeVerts.length){setRouteInfo("还没有点可撤销");return;}
+  if(routeFromTrack){resetSegments();}
+  routeFromTrack=false;
+  routeVerts.pop(); redrawRoute();
+}
+function clearRoute(){
+  routeFromTrack=false;
+  resetSegments();
+  if(map){map.getContainer().style.cursor="";}
+  
+
+
+  var _cc=document.getElementById("closedChk");
+  if(_cc){_cc.checked=false;}
+  routeVerts=[]; redrawRoute();
+  setRouteInfo("已清空，可重新画");
+  if(routeTab==="track"){trkDrawPreview();}
+}
+
+
+
+
+
+
+
+function routeMetaNow(){
+  if(!routeFromTrack)return null;
+  var c=trkCenter();
+  return {kind:"track",
+    head:headVerts.map(function(p){return [p[0],p[1]];}),
+    tail:tailVerts.map(function(p){return [p[0],p[1]];}),
+    trk:{spec:trkSpecVal(),radius:trkRadiusVal(),dir:trkDirVal(),
+         lane:trkLaneVal(),laps:trkLapsVal(),cw:trkCwVal(),
+         startFrac:trkStartFrac,lat:c?c.lat:null,lon:c?c.lon:null}};
+}
+
+
+function applyRouteMeta(m){
+  if(!m||String(m.kind||"")!=="track")return false;
+  var t=m.trk||{};
+  try{
+    var sp=String(t.spec||"400");
+    if(TRK_SPECS[sp]){document.getElementById("trkSpec").value=sp;}
+    var rr=parseFloat(t.radius);
+    if(isFinite(rr)){document.getElementById("trkRadius").value=String(rr);}
+    rebuildLaneOptions();
+    var ln=parseInt(t.lane,10);
+    if(isFinite(ln)&&ln>=1){document.getElementById("trkLane").value=String(ln);}
+    var lp=parseInt(t.laps,10);
+    if(isFinite(lp)&&lp>=1){document.getElementById("trkLaps").value=String(Math.min(LAPS_MAX,lp));}
+    document.getElementById("trkCw").checked=!!t.cw;
+    var dd=parseInt(t.dir,10);
+    dd=isFinite(dd)?((dd%360)+360)%360:0;
+    document.getElementById("trkDir").value=String(dd);
+    document.getElementById("trkDirNum").value=String(dd);
+    var sf=parseFloat(t.startFrac);
+    trkStartFrac=(isFinite(sf)&&sf>0&&sf<1)?sf:0;
+    var la=parseFloat(t.lat),lo=parseFloat(t.lon);
+    if(isFinite(la)&&isFinite(lo)){setTrkCenter(la,lo);}
+    headVerts=(m.head||[]).map(function(p){return [Number(p[0]),Number(p[1])];})
+      .filter(function(p){return isFinite(p[0])&&isFinite(p[1]);});
+    tailVerts=(m.tail||[]).map(function(p){return [Number(p[0]),Number(p[1])];})
+      .filter(function(p){return isFinite(p[0])&&isFinite(p[1]);});
+  }catch(e){headVerts=[];tailVerts=[];}
+  routeFromTrack=true;
+  buildTrack(true);              
+  if(!routeVerts.length){        
+    routeFromTrack=false;headVerts=[];tailVerts=[];
+    return false;
+  }
+  trkRefreshInfo();trkAfterRouteChange();
+  return true;
+}
+
+
+
+
+
+
+
+
+function smoothOn(){return !!smoothState;}
+
+
+
+function syncSmoothUI(){
+  var a=document.getElementById("smoothChk");
+  var b=document.getElementById("smoothChk2");
+  if(a){a.checked=smoothState;}
+  if(b){b.checked=smoothState;}
+}
+function onSmoothToggle(el){
+  smoothState = el ? !!el.checked : !smoothState;
+  syncSmoothUI();
+  redrawRoute();
+}
+try{syncSmoothUI();}catch(e){}
+
+
+
+function _crSmooth(ll, closed, seg){
+  var n=ll.length;
+  if(n<3)return ll.slice();
+  
+
+  if(closed&&n>3){
+    var _a=ll[0],_b=ll[n-1];
+    if(Math.abs(_a[0]-_b[0])<1e-6&&Math.abs(_a[1]-_b[1])<1e-6){
+      ll=ll.slice(0,n-1);n--;
+      if(n<3)return ll;
+    }
+  }
+  var la0=ll[0][0], lo0=ll[0][1], R=6371000, D=180/Math.PI;
+  var k=Math.max(0.05, Math.cos(la0*Math.PI/180));
+  function toXY(p){return [(p[1]-lo0)*Math.PI/180*R*k, (p[0]-la0)*Math.PI/180*R];}
+  function toLL(q){return [la0+q[1]/R*D, lo0+q[0]/(R*k)*D];}
+  var pts=ll.map(toXY);
+  
+
+  var ext = closed ? [pts[n-1]].concat(pts,[pts[0],pts[1]])
+                   : [pts[0]].concat(pts,[pts[n-1]]);
+  function tj(ti,a,b){
+    var d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    return ti+(d>1e-9?Math.pow(d,0.5):1e-9);
+  }
+  function lerp(a,b,ta,tb,t){
+    if(tb-ta<1e-12)return [b[0],b[1]];
+    var w=(t-ta)/(tb-ta);
+    return [a[0]+(b[0]-a[0])*w, a[1]+(b[1]-a[1])*w];
+  }
+  var out=[];
+  for(var i=1;i<ext.length-2;i++){
+    var p0=ext[i-1],p1=ext[i],p2=ext[i+1],p3=ext[i+2];
+    var t0=0,t1=tj(t0,p0,p1),t2=tj(t1,p1,p2),t3=tj(t2,p2,p3);
+    if(t2-t1<1e-12)continue;
+    for(var s=0;s<seg;s++){
+      var t=t1+(t2-t1)*(s/seg);
+      var a1=lerp(p0,p1,t0,t1,t),a2=lerp(p1,p2,t1,t2,t),a3=lerp(p2,p3,t2,t3,t);
+      out.push(lerp(lerp(a1,a2,t0,t2,t), lerp(a2,a3,t1,t3,t), t1,t2,t));
+    }
+  }
+  out.push(closed?pts[0]:pts[n-1]);
+  return out.map(toLL);
+}
+
+
+
+
+
+
+function _smoothMixed(ll, hn, tn){
+  var n=ll.length, out=[], seg=10, startMid=0;
+  var endMid=n-tn;                       
+  if(hn>=2&&hn<n){                       
+    var headEnd=Math.min(hn+1, n);       
+    out=out.concat(_crSmooth(ll.slice(0,headEnd), false, seg));
+    startMid=headEnd;
+  }
+  var tailFrom=n;
+  if(tn>=2&&endMid-1>=startMid){
+    tailFrom=endMid-1;                   
+  }
+  out=out.concat(ll.slice(startMid, tailFrom));
+  if(tn>=2&&tailFrom<n){
+    out=out.concat(_crSmooth(ll.slice(tailFrom), false, seg));
+  }
+  return out;
+}
+
+
+
+
+function _routeLatLngs(){
+  var ll=routeVerts.map(function(p){var m=toMapCoord(p[0],p[1]);return [m.lat,m.lon];});
+  var closed=_closedNow();
+  if(smoothOn()&&ll.length>=3){
+    if(!routeFromTrack&&ll.length<=400){
+      
+
+      return _crSmooth(ll, closed, ll.length>120?4:10);
+    }
+    if(routeFromTrack&&(headVerts.length>=2||tailVerts.length>=2)){
+      ll=_smoothMixed(ll, headVerts.length, tailVerts.length);
+    }
+  }
+  if(closed&&ll.length>2){ll=ll.concat([ll[0]]);}
+  return ll;
+}
+ 
+function updateRouteInfo(){
+  if(!routeVerts.length){
+    setRouteInfo("未画线：点“开始画线”后在地图上依次点击路线拐点");return;
+  }
+  var d=routeLenM();
+  var closeTxt=_closedNow()?" · 闭环":" · 开放（点到点）";
+  var eg=trkEndGapM();
+  if(_closedNow()&&eg>20){closeTxt=" · 闭环（首末相距 "+eg.toFixed(0)+" m）";}
+  
+
+
+  if(routeFromTrack){
+    var segs=[];
+    if(headVerts.length){segs.push("前段 "+(headLenM()/1000).toFixed(2)+" km");}
+    segs.push("操场 "+trkLapsVal()+"圈");
+    if(tailVerts.length){segs.push("后段 "+(tailLenM()/1000).toFixed(2)+" km");}
+    setRouteInfo((drawMode?"画线中 · ":"")+"混合 · "+segs.join(" + ")
+      +" = "+(d/1000).toFixed(2)+" km"+closeTxt
+      +(d<MILE_MIN_M?("（不足 "+(MILE_MIN_M/1000).toFixed(1)+"km，本校最低里程）"):""));
+    return;
+  }
+  setRouteInfo((drawMode?"画线中 · ":"")+routeVerts.length+" 个点 · "
+    +(d/1000).toFixed(2)+" km"
+    +(d<MILE_MIN_M?("（不足 "+(MILE_MIN_M/1000).toFixed(1)+"km，本校最低里程，服务端会判无效）"):"")
+    +closeTxt);
+}
+function redrawRoute(){
+  if(!map)return;
+  if(routeLine){map.removeLayer(routeLine);routeLine=null;}
+  if(routeHalo){map.removeLayer(routeHalo);routeHalo=null;}
+  routeDots.forEach(function(m){map.removeLayer(m);});
+  routeDots=[];
+  var ll=_routeLatLngs();
+  if(ll.length>1){
+    
+
+    routeHalo=L.polyline(ll,{color:"#FFFFFF",weight:12,opacity:.85,
+      lineJoin:"round",lineCap:"round",interactive:false}).addTo(map);
+    routeLine=L.polyline(ll,{color:"#0EA5E9",weight:6,opacity:.95,
+      lineJoin:"round",lineCap:"round"}).addTo(map);
+    
+
+
+    routeLine.on("dblclick",function(ev){
+      if(drawMode)return;
+      if(ev&&ev.originalEvent){L.DomEvent.stop(ev.originalEvent);}
+      insertVertexAt(ev.latlng);
+    });
+    routeLine.on("contextmenu",function(ev){
+      if(drawMode)return;
+      if(ev&&ev.originalEvent){L.DomEvent.stop(ev.originalEvent);}
+      insertVertexAt(ev.latlng);
+    });
+  }
+  
+
+
+
+
+
+
+  var dense=routeFromTrack?(routeVerts.length>40):(routeVerts.length>200);
+  var last=routeVerts.length-1;
+  routeVerts.forEach(function(p,i){
+    if(dense&&i!==0&&i!==last)return;
+    var m=toMapCoord(p[0],p[1]);
+    
+    var fill=(i===0)?"#10B981":((i===last&&tailVerts.length)?"#F59E0B":"#0EA5E9");
+    var mk;
+    if(dense){
+      mk=L.circleMarker([m.lat,m.lon],{radius:5,color:"#fff",weight:2,
+        fillColor:fill,fillOpacity:1}).addTo(map);
+    }else{
+      
+
+
+      mk=L.marker([m.lat,m.lon],{draggable:true,keyboard:false,
+        icon:L.divIcon({className:"vdot",iconSize:[14,14],iconAnchor:[7,7],
+          html:'<i style="background:'+fill+'"></i>'})}).addTo(map);
+      mk.on("drag",function(ev){
+        routeVerts[i]=_llWgs(ev.target.getLatLng());
+        
+
+        var _ll=_routeLatLngs();
+        if(routeHalo){routeHalo.setLatLngs(_ll);}
+        if(routeLine){routeLine.setLatLngs(_ll);}
+        updateRouteInfo();
+      });
+      mk.on("dragend",function(){
+        if(routeFromTrack){resetSegments();}
+        routeFromTrack=false;        
+        redrawRoute();
+      });
+      if(!dense){
+        mk.bindPopup('<div style="font-size:12px;line-height:1.75;min-width:132px">'
+          +'<b>第 '+(i+1)+' 个拐点</b>'
+          +'<br><a href="#" onclick="truncateAt('+i+');return false;">从这里往后重画</a>'
+          +'<br><a href="#" onclick="deleteVertex('+i+');return false;">删掉这个点</a>'
+          +'<br><span style="color:#64748b">按住圆点拖动 = 挪位置</span></div>',
+          {closeButton:false,autoPan:false});
+      }
+    }
+    routeDots.push(mk);
+  });
+  trkAfterRouteChange();          
+  updateRouteInfo();
+  syncDrawBtn();
+}
+
+
+
+
+function _editNeedHand(what){
+  if(!routeFromTrack)return true;
+  setRouteInfo("这条线是操场生成的（"+routeVerts.length+" 个点）：改圈数/道次/方向会自动重算，"
+    +"不能"+what+"。想手动改形状请先切到「手绘拐点」页签——加点后它就变成手绘线了。");
+  return false;
+}
+ 
+function insertVertexAt(latlng){
+  if(!_editNeedHand("插入拐点"))return;
+  var n=routeVerts.length;
+  if(n<2){setRouteInfo("至少先有 2 个点才能插入");return;}
+  var p=_llWgs(latlng),best=0,bd=Infinity,i,d;
+  for(i=1;i<n;i++){
+    d=_segDistM(p,routeVerts[i-1],routeVerts[i]);
+    if(d<bd){bd=d;best=i;}
+  }
+   
+  if(_closedNow()&&n>2){
+    d=_segDistM(p,routeVerts[n-1],routeVerts[0]);
+    if(d<bd){bd=d;best=n;}
+  }
+  routeVerts.splice(best,0,p);
+  redrawRoute();
+  setRouteInfo("已插入拐点（第 "+(best+1)+" 个，共 "+routeVerts.length+" 个）：拖动它微调位置");
+}
+function deleteVertex(i){
+  if(!_editNeedHand("删除拐点"))return;
+  if(routeVerts.length<=3){setRouteInfo("至少要留 3 个点，删不动了（想清空用“清空”）");return;}
+  if(i<0||i>=routeVerts.length)return;
+  routeVerts.splice(i,1);
+  redrawRoute();
+  setRouteInfo("已删掉第 "+(i+1)+" 个拐点，剩 "+routeVerts.length+" 个");
+}
+ 
+function truncateAt(i){
+  if(!_editNeedHand("截断续画"))return;
+  if(i<0||i>=routeVerts.length-1){setRouteInfo("已经是最后一个点了，直接在末尾接着点就行");return;}
+  var cut=routeVerts.length-(i+1);
+  routeVerts=routeVerts.slice(0,i+1);
+  redrawRoute();
+  if(!drawMode){toggleDraw();}
+  setRouteInfo("已从第 "+(i+1)+" 个点截断（丢掉后面 "+cut+" 个）：在地图上接着点，"
+    +"画错了按“撤销一步”");
+}
+
+
+function reverseRoute(){
+  if(routeVerts.length<2){setRouteInfo("至少 2 个点才能反向");return;}
+  if(routeFromTrack){
+    setRouteInfo("操场线改跑向请用“操场 / 混合路线”页的「顺时针」勾选框（几何会重算），"
+      +"这里不翻点序");
+    return;
+  }
+  routeVerts.reverse();
+  redrawRoute();
+  setRouteInfo("已反向：现在是 "+(routeVerts.length)+" 个点 · "
+    +(routeLenM()/1000).toFixed(2)+" km"+(_closedNow()?" · 闭环":" · 开放")
+    +"（起点换到原来的终点）");
+}
+
+
+
+
+
+
+
+
+
+var TRK={S:84.39,R:36.5,L:400,LW:1.22,STEP:2.0};
+
+
+var LAPS_MAX=250;
+var TRK_SPECS={"200":{L:200,R:18.0,maxLane:6},
+               "300":{L:300,R:25.0,maxLane:8},
+               "400":{L:400,R:36.5,maxLane:8}};
+var trkPick=false,trkPrev=null,trkCenterDot=null,routeFromTrack=false,routeTab="draw";
+
+
+
+var trkStartFrac=0,trkStartPick=false,trkStartDot=null;
+
+
+var headVerts=[],headMode=false,headLine=null,headDots=[];
+var tailVerts=[],tailMode=false,tailLine=null,tailDots=[];
+
+ 
+function trkSpecVal(){
+  var el=document.getElementById("trkSpec");
+  var v=el?String(el.value):"400";
+  return TRK_SPECS[v]?v:"400";
+}
+function trkRadiusVal(){
+  var sp=TRK_SPECS[trkSpecVal()];
+  var el=document.getElementById("trkRadius");
+  var n=parseFloat(el?el.value:NaN);
+  if(!isFinite(n))n=sp.R;
+  
+  var maxR=(sp.L-10)/(2*Math.PI)-0.30;
+  if(n>maxR)n=maxR;
+  if(n<8)n=8;
+  return n;
+}
+ 
+function trkApplySpec(){
+  var sp=TRK_SPECS[trkSpecVal()];
+  var R=Math.round(trkRadiusVal()*1000)/1000;
+  TRK.L=sp.L;TRK.R=R;
+  TRK.S=(sp.L-2*Math.PI*(R+0.30))/2;
+  if(TRK.S<1)TRK.S=1;
+  return sp;
+}
+function rebuildLaneOptions(){
+  var sel=document.getElementById("trkLane");
+  if(!sel)return;
+  var max=TRK_SPECS[trkSpecVal()].maxLane;
+  var cur=parseInt(sel.value,10)||1;
+  if(cur>max)cur=max;
+  sel.innerHTML="";
+  for(var i=1;i<=max;i++){
+    var o=document.createElement("option");
+    o.value=String(i);o.textContent="第 "+i+" 道";
+    sel.appendChild(o);
+  }
+  sel.value=String(cur);
+}
+
+function trkRadius(lane){
+  return (lane<=1)?(TRK.R+0.30):(TRK.R+(lane-1)*TRK.LW+0.20);
+}
+function trkLapLen(lane){return 2*TRK.S+2*Math.PI*trkRadius(lane);}
+
+ 
+function trkLocalPts(lane,step){
+  var r=trkRadius(lane),half=TRK.S/2,i,a,pts=[];
+  var nS=Math.max(2,Math.round(TRK.S/step)),nA=Math.max(10,Math.round(Math.PI*r/step));
+  for(i=0;i<=nS;i++){pts.push([-half+TRK.S*i/nS,-r]);}                       
+  for(i=1;i<=nA;i++){a=-Math.PI/2+Math.PI*i/nA;                              
+    pts.push([half+r*Math.cos(a),r*Math.sin(a)]);}
+  for(i=1;i<=nS;i++){pts.push([half-TRK.S*i/nS,r]);}                          
+  for(i=1;i<nA;i++){a=Math.PI/2+Math.PI*i/nA;                                 
+    pts.push([-half+r*Math.cos(a),r*Math.sin(a)]);}
+  return pts;
+}
+
+
+
+
+var TRK_R=6371000,TRK_DEG=Math.PI/180;
+function trkLatLng(cLat,cLon,dirDeg,lane){
+  var th=dirDeg*TRK_DEG;
+  var ax=Math.sin(th),ay=Math.cos(th);        
+  var bx=-Math.cos(th),by=Math.sin(th);       
+  var mLat=TRK_R*TRK_DEG;
+  var mLon=TRK_R*TRK_DEG*Math.cos(cLat*TRK_DEG);
+  var lp=trkLocalPts(lane,TRK.STEP),out=[],i,a,b,dn,de;
+  for(i=0;i<lp.length;i++){
+    a=lp[i][0];b=lp[i][1];
+    dn=a*ay+b*by;de=a*ax+b*bx;
+    out.push([cLat+dn/mLat,cLon+de/mLon]);
+  }
+  return out;
+}
+
+
+
+function trkRotateBase(base, pt){
+  if(!pt||!base||base.length<2)return base;
+  var bi=0,bd=Infinity,i,d;
+  for(i=0;i<base.length;i++){
+    d=_hav(base[i],pt);
+    if(d<bd){bd=d;bi=i;}
+  }
+  if(!bi)return base;
+  return base.slice(bi).concat(base.slice(0,bi));
+}
+ 
+function trkRingInfo(base){
+  var cum=[0],total=0,i;
+  if(!base||base.length<2)return {cum:cum,total:0};
+  for(i=1;i<base.length;i++){total+=_hav(base[i-1],base[i]);cum.push(total);}
+  total+=_hav(base[base.length-1],base[0]);
+  return {cum:cum,total:total};
+}
+
+
+function trkRotateFrac(base,frac){
+  if(!base||base.length<2)return base;
+  frac=((frac%1)+1)%1;
+  if(frac<1e-6)return base;
+  var info=trkRingInfo(base),target=frac*info.total,bi=0,bd=Infinity,i,d;
+  for(i=0;i<base.length;i++){
+    d=Math.abs(info.cum[i]-target);
+    if(d<bd){bd=d;bi=i;}
+  }
+  if(!bi)return base;
+  return base.slice(bi).concat(base.slice(0,bi));
+}
+ 
+function trkRing(cLat,cLon,dirDeg,lane,cw){
+  var base=trkLatLng(cLat,cLon,dirDeg,lane);
+  if(cw){base=base.slice().reverse();}
+  return base;
+}
+function trkRoutePts(cLat,cLon,dirDeg,lane,laps,cw,fromPt,startFrac){
+  var base=trkRing(cLat,cLon,dirDeg,lane,cw);
+  
+  if(startFrac){base=trkRotateFrac(base,startFrac);}
+  else if(fromPt){base=trkRotateBase(base,fromPt);}
+  var out=[],k,i;
+  for(k=0;k<laps;k++){for(i=0;i<base.length;i++){out.push([base[i][0],base[i][1]]);}}
+  return out;
+}
+
+ 
+
+
+var _trkCenter=null;
+function trkCenter(){return _trkCenter;}
+function trkLaneVal(){return parseInt(document.getElementById("trkLane").value,10)||1;}
+function trkLapsVal(){
+  var n=parseInt(document.getElementById("trkLaps").value,10);
+  if(!isFinite(n)||n<1)n=1; if(n>LAPS_MAX)n=LAPS_MAX;
+  return n;
+}
+function trkDirVal(){
+  var n=parseFloat(document.getElementById("trkDirNum").value);
+  if(!isFinite(n))n=0;
+  return Math.round(((n%360)+360)%360);
+}
+function trkCwVal(){return !!document.getElementById("trkCw").checked;}
+function setTrkCenter(lat,lon){
+  var a=Number(lat),b=Number(lon);
+  if(!isFinite(a)||!isFinite(b)||Math.abs(a)>90||Math.abs(b)>180)return;
+  _trkCenter={lat:a,lon:b};
+}
+function trkViewCenterWgs(){
+  if(!map)return null;
+  var c=map.getCenter();
+  if(isGcj()){var w=gcj2wgs(c.lat,c.lng);return {lat:w[0],lon:w[1]};}
+  return {lat:c.lat,lon:c.lng};
+}
+function trkRefreshInfo(){
+  trkApplySpec();
+  var lane=trkLaneVal(),laps=trkLapsVal(),one=trkLapLen(lane),c=trkCenter();
+  document.getElementById("trkLapLen").textContent=one.toFixed(2)+" m/圈";
+  var g=document.getElementById("trkGeom");
+  if(g){g.textContent="R"+TRK.R.toFixed(1)+" · 直道"+TRK.S.toFixed(1)+"m";}
+  document.getElementById("trkTotal").textContent=
+    (one*laps).toFixed(0)+" m · "+(one*laps/1000).toFixed(2)+" km"
+    +((headVerts.length||tailVerts.length)?"（不含前后段）":"");
+  var el=document.getElementById("trkInfo");
+  trkUpdateStartInfo();
+  if(trkStartPick){
+    el.style.display="";
+    el.textContent="设起点：在跑道上点一下，路线从那个点起跑（圈长不变）";
+    return;
+  }
+  if(trkPick){
+    el.style.display="";
+    el.textContent="在卫星图上点一下跑道中心（点完自动回到调参）";
+    return;
+  }
+  
+
+
+  el.textContent=c
+    ?(routeFromTrack?"":"参数就绪：点「一键导入」生成路线")
+    :"先点「点地图选操场中心」，在地图上定跑道中心。";
+  el.style.display=(c&&routeFromTrack)?"none":"";
+}
+
+ 
+function clearTrkPreview(){
+  if(!map)return;
+  if(trkPrev){map.removeLayer(trkPrev);trkPrev=null;}
+  if(trkCenterDot){map.removeLayer(trkCenterDot);trkCenterDot=null;}
+  if(trkStartDot){map.removeLayer(trkStartDot);trkStartDot=null;}
+}
+function trkDrawPreview(){
+  if(!map)return;
+  trkApplySpec();
+  clearTrkPreview();
+  if(routeTab!=="track"||routeFromTrack)return;   
+  var c=trkCenter();
+  if(!c)return;
+  var ring=trkRing(c.lat,c.lon,trkDirVal(),trkLaneVal(),trkCwVal());
+  if(trkStartFrac){ring=trkRotateFrac(ring,trkStartFrac);}
+  var ll=ring.map(function(p){
+    var m=toMapCoord(p[0],p[1]);return [m.lat,m.lon];});
+  ll.push(ll[0]);
+  trkPrev=L.polyline(ll,{color:"#8B5CF6",weight:3,dashArray:"7,5",opacity:.95}).addTo(map);
+  var m0=toMapCoord(c.lat,c.lon);
+  trkCenterDot=L.circleMarker([m0.lat,m0.lon],{radius:5,color:"#fff",weight:2,
+    fillColor:"#8B5CF6",fillOpacity:1}).addTo(map).bindTooltip("操场中心（要挪位置点“点地图选操场中心”）");
+  
+  var s=toMapCoord(ring[0][0],ring[0][1]);
+  trkStartDot=L.circleMarker([s.lat,s.lon],{radius:6,color:"#fff",weight:2,
+    fillColor:"#10B981",fillOpacity:1}).addTo(map)
+    .bindTooltip("跑步起点（点「点地图设起点」可改）",{direction:"top"});
+}
+function trkRedraw(){trkRefreshInfo();trkDrawPreview();}
+
+
+
+
+var trkApplyTimer=null;
+function trkApply(){
+  if(trkApplyTimer){clearTimeout(trkApplyTimer);trkApplyTimer=null;}
+  if(trkLapsVal()<=40){
+    if(routeFromTrack){buildTrack(true);}else{trkDrawPreview();}
+    return;
+  }
+  trkApplyTimer=setTimeout(function(){
+    trkApplyTimer=null;
+    if(routeFromTrack){buildTrack(true);}else{trkDrawPreview();}
+  },250);
+}
+function onTrkEdit(){
+  var d=trkDirVal();
+  document.getElementById("trkDir").value=d;
+  document.getElementById("trkDirNum").value=d;
+  
+  
+  var lp=document.getElementById("trkLaps"),n=parseInt(lp.value,10);
+  if(isFinite(n)){
+    if(n>LAPS_MAX){lp.value=String(LAPS_MAX);}
+    else if(n<1&&lp.value!==""){lp.value="1";}
+  }
+  trkRefreshInfo();
+  trkApply();
+}
+function onTrkSpecChange(){
+  var sp=TRK_SPECS[trkSpecVal()];
+  var r=document.getElementById("trkRadius");
+  if(r){r.value=sp.R.toFixed(1);}
+  rebuildLaneOptions();
+  
+  
+  var lp=document.getElementById("trkLaps");
+  if(lp){lp.value=String(Math.max(1,Math.ceil(MILE_MIN_M*1.2/sp.L)));}
+  onTrkEdit();
+}
+function onTrkDir(v){
+  var d=Math.round(((parseFloat(v)||0)%360+360)%360);
+  document.getElementById("trkDir").value=d;
+  document.getElementById("trkDirNum").value=d;
+  trkRefreshInfo();
+  trkApply();
+}
+function buildTrack(silent){
+  var c=trkCenter();
+  if(!c){
+    c=trkViewCenterWgs();
+    if(!c){setRouteInfo("请先给操场中心：点“点地图选操场中心”或手填经纬度");return;}
+    setTrkCenter(c.lat,c.lon);
+  }
+  trkApplySpec();
+  var lane=trkLaneVal(),laps=trkLapsVal(),dir=trkDirVal(),cw=trkCwVal();
+  if(drawMode){toggleDraw();}
+  
+  
+  if(!silent&&trkStartPick){trkStartPick=false;syncTrkStartBtn();syncCursor();}
+  
+  
+  
+  var hv=headVerts.slice().reverse().map(function(p){return [p[0],p[1]];});
+  var tv=tailVerts.map(function(p){return [p[0],p[1]];});
+  
+  var fromPt=hv.length?hv[hv.length-1]:(tv.length?tv[0]:null);
+  var trackPts=trkRoutePts(c.lat,c.lon,dir,lane,laps,cw,fromPt,trkStartFrac);
+  routeVerts=hv.concat(trackPts,tv);
+  routeFromTrack=true;
+  
+  document.getElementById("closedChk").checked=!(hv.length||tv.length);
+  trkDrawPreview();                       
+  redrawRoute();                          
+  var nm=document.getElementById("routeName");
+  var cur=(nm.value||"").trim();
+  var hasH=hv.length>0,hasT=tv.length>0;
+  var real=routeLenM();
+  if(!cur||/^(标准操场|\d+m操场|混合)/.test(cur)){
+    if(!hasH&&!hasT){
+      nm.value=TRK.L+"m操场 "+lane+"道 "+laps+"圈 "+(real/1000).toFixed(2)+"km";
+    }else{
+      var ps=[];
+      if(hasH){ps.push("前段"+(headLenM()/1000).toFixed(2)+"km");}
+      ps.push(TRK.L+"m操场"+laps+"圈");
+      if(hasT){ps.push("后段"+(tailLenM()/1000).toFixed(2)+"km");}
+      nm.value="混合 "+ps.join("+")+" "+(real/1000).toFixed(2)+"km";
+    }
+  }
+  if(hasH||hasT){
+    var segs=[];
+    if(hasH){segs.push("前段 "+(headLenM()/1000).toFixed(2)+" km");}
+    
+
+    segs.push("操场 "+laps+"圈 "+(trkLapLen(lane)*laps/1000).toFixed(2)+" km");
+    if(hasT){segs.push("后段 "+(tailLenM()/1000).toFixed(2)+" km");}
+    var eg=trkEndGapM();
+    setRouteInfo("混合 · "+segs.join(" + ")+" = "+(real/1000).toFixed(2)+" km · "
+      +(cw?"顺时针":"逆时针")
+      +((_closedNow()&&eg>20)?("（已勾闭环，但首末相距 "+eg.toFixed(0)+" m）"):"")
+      +((hasH&&headVerts.length>1&&headStartToTrackM()<25)
+          ?"（起点落在跑道上，跑完看着像闭环：把最后一下点移到操场外）":""));
+  }else{
+    setRouteInfo(TRK.L+"m 操场 "+laps+"圈 · 实算 "+(real/1000).toFixed(2)+" km · "
+      +(cw?"顺时针":"逆时针")
+      +(trkStartFrac?(" · 起点偏离 "+trkStartOffM().toFixed(0)+" m"):""));
+  }
+  trkRefreshInfo();
+  if(!silent&&routeLine&&routeLine.getBounds){
+    map.fitBounds(routeLine.getBounds(),{padding:[30,30]});
+  }
+}
+function trkEndGapM(){
+  if(routeVerts.length<2)return 0;
+  return _hav(routeVerts[0],routeVerts[routeVerts.length-1]);
+}
+
+
+
+
+
+
+
+function syncHeadBtn(){
+  var b=document.getElementById("headBtn");
+  if(!b)return;
+  b.textContent=headMode?"结束画前段":"画前段";
+  b.style.background=headMode?"#10B981":"";
+}
+function syncTailBtn(){
+  var b=document.getElementById("tailBtn");
+  if(!b)return;
+  b.textContent=tailMode?"结束画后段":"画后段";
+  b.style.background=tailMode?"#F59E0B":"";
+}
+function syncCursor(){
+  if(!map)return;
+  map.getContainer().style.cursor=
+    (drawMode||headMode||tailMode||trkPick||trkStartPick)?"crosshair":"";
+}
+ 
+function _ensureTrackForSeg(what){
+  if(routeFromTrack&&routeVerts.length)return true;
+  
+
+
+  if(routeVerts.length>=3){
+    setRouteInfo("画布上是一条手绘线（"+routeVerts.length+" 个点），不能直接接操场"+what+"。"
+      +"想在这条线后面继续加：切到「手绘拐点」点「接着画」；"
+      +"想用「操场+前后段」：先点上面的“一键导入”重建操场（会替换掉当前这条线）。");
+    return false;
+  }
+  
+  
+  if(!trkCenter()){
+    setRouteInfo("先点「点地图选操场中心」在地图上定跑道，再画"+what);
+    return false;
+  }
+  buildTrack(true);
+  if(!routeVerts.length){
+    setRouteInfo("先给操场中心（点地图选/手填经纬度），再画"+what);
+    return false;
+  }
+  return true;
+}
+function toggleHeadDraw(){
+  if(!_ensureTrackForSeg("前段"))return;
+  if(!headMode){
+    if(trkPick){trkPick=false;syncTrkPickBtn();}
+    if(trkStartPick){trkStartPick=false;syncTrkStartBtn();}
+    if(tailMode){tailMode=false;syncTailBtn();}
+    if(drawMode){toggleDraw();}
+  }
+  headMode=!headMode;
+  syncHeadBtn();syncCursor();
+  if(headMode){
+    document.getElementById("closedChk").checked=false;
+    trkAfterRouteChange();
+    setRouteInfo("前段画线中：第一下点在操场边（这里自动接操场），然后一路往外点，"
+      +"最后一下点的位置就是你的跑步起点；点“结束画前段”收工");
+  }else{
+    buildTrack(true);            
+  }
+}
+function toggleTailDraw(){
+  if(!_ensureTrackForSeg("后段"))return;
+  if(!tailMode){
+    if(trkPick){trkPick=false;syncTrkPickBtn();}
+    if(trkStartPick){trkStartPick=false;syncTrkStartBtn();}
+    if(headMode){headMode=false;syncHeadBtn();}
+    if(drawMode){toggleDraw();}
+  }
+  tailMode=!tailMode;
+  syncTailBtn();syncCursor();
+  if(tailMode){
+    document.getElementById("closedChk").checked=false;
+    trkAfterRouteChange();
+    setRouteInfo("后段画线中：从操场终点接着往外点拐点（橙色）；点“结束画后段”收工");
+  }else{
+    buildTrack(true);            
+  }
+}
+function addHeadVertex(latlng){
+  headVerts.push(_llWgs(latlng));
+  buildTrack(true);                 
+}
+function addTailVertex(latlng){
+  tailVerts.push(_llWgs(latlng));
+  buildTrack(true);                 
+}
+function undoHead(){
+  if(!headVerts.length){setRouteInfo("还没有前段可撤销");return;}
+  headVerts.pop();
+  buildTrack(true);
+  trkAfterRouteChange();
+}
+function undoTail(){
+  if(!tailVerts.length){setRouteInfo("还没有后段可撤销");return;}
+  tailVerts.pop();
+  buildTrack(true);
+  trkAfterRouteChange();
+}
+function clearHead(){
+  if(!headVerts.length){setRouteInfo("还没有前段");return;}
+  headVerts=[];headMode=false;syncHeadBtn();
+  buildTrack(true);syncCursor();
+  trkAfterRouteChange();
+  setRouteInfo("已清除前段");
+}
+function clearTail(){
+  if(!tailVerts.length){setRouteInfo("还没有后段");return;}
+  tailVerts=[];tailMode=false;syncTailBtn();
+  buildTrack(true);syncCursor();
+  trkAfterRouteChange();
+  setRouteInfo("已清除后段");
+}
+
+
+function resetSegments(){
+  if(map){
+    if(headLine){map.removeLayer(headLine);headLine=null;}
+    if(tailLine){map.removeLayer(tailLine);tailLine=null;}
+    headDots.forEach(function(m){map.removeLayer(m);});headDots=[];
+    tailDots.forEach(function(m){map.removeLayer(m);});tailDots=[];
+  }
+  headVerts=[];headMode=false;syncHeadBtn();
+  tailVerts=[];tailMode=false;syncTailBtn();
+  trkUpdateHeadInfo();trkUpdateTailInfo();
+}
+ 
+function headLenM(){
+  if(!headVerts.length||routeVerts.length<2)return 0;
+  var n=Math.min(headVerts.length,routeVerts.length-1),d=0,i;
+  for(i=1;i<=n;i++){d+=_hav(routeVerts[i-1],routeVerts[i]);}
+  return d;
+}
+function headGapM(){
+  if(!headVerts.length)return 0;
+  var i=headVerts.length;
+  if(i>=routeVerts.length)return 0;
+  return _hav(routeVerts[i-1],routeVerts[i]);
+}
+
+
+function headStartToTrackM(){
+  if(!headVerts.length)return Infinity;
+  var p=headVerts[headVerts.length-1],i,d,best=Infinity;
+  for(i=headVerts.length;i<routeVerts.length;i++){
+    d=_hav(p,routeVerts[i]);
+    if(d<best)best=d;
+  }
+  return best;
+}
+function tailLenM(){
+  if(!tailVerts.length||!routeVerts.length)return 0;
+  var start=routeVerts.length-tailVerts.length-1;   
+  if(start<0)return 0;
+  var d=0;
+  for(var i=start+1;i<routeVerts.length;i++){d+=_hav(routeVerts[i-1],routeVerts[i]);}
+  return d;
+}
+function tailGapM(){
+  if(!tailVerts.length)return 0;
+  var idx=routeVerts.length-tailVerts.length-1;
+  if(idx<0)return 0;
+  return _hav(routeVerts[idx],routeVerts[idx+1]);
+}
+function trkDrawHead(){
+  if(!map)return;
+  if(headLine){map.removeLayer(headLine);headLine=null;}
+  headDots.forEach(function(m){map.removeLayer(m);});
+  headDots=[];
+  if(!headVerts.length||!routeFromTrack)return;
+  
+  var pts=headVerts.slice().reverse();
+  if(routeVerts.length>headVerts.length){pts.push(routeVerts[headVerts.length]);}
+  var ll=pts.map(function(p){var m=toMapCoord(p[0],p[1]);return [m.lat,m.lon];});
+  
+
+
+  if(smoothOn()&&ll.length>=3){ll=_crSmooth(ll,false,10);}
+  if(ll.length>1){
+    headLine=L.polyline(ll,{color:"#10B981",weight:6,opacity:.9}).addTo(map);
+  }
+  
+
+  var _hll=function(){
+    var q=headVerts.slice().reverse();
+    if(routeVerts.length>headVerts.length){q.push(routeVerts[headVerts.length]);}
+    var r=q.map(function(o){var mm=toMapCoord(o[0],o[1]);return [mm.lat,mm.lon];});
+    if(smoothOn()&&r.length>=3){r=_crSmooth(r,false,10);}
+    return r;
+  };
+  headVerts.forEach(function(p,i){
+    var m=toMapCoord(p[0],p[1]);
+    var isJoin=(i===0),isStart=(i===headVerts.length-1);
+    var _sz=isStart?16:12;
+    var mk=L.marker([m.lat,m.lon],{draggable:true,keyboard:false,
+      icon:L.divIcon({className:"vdot",iconSize:[_sz,_sz],iconAnchor:[_sz/2,_sz/2],
+        html:'<i style="background:'+(isStart?"#10B981":(isJoin?"#0EA5E9":"#34D399"))
+          +';width:'+_sz+'px;height:'+_sz+'px"></i>'})
+      }).addTo(map);
+    mk.on("drag",function(ev){
+      headVerts[i]=_llWgs(ev.target.getLatLng());
+      if(headLine){headLine.setLatLngs(_hll());}
+      trkUpdateHeadInfo();
+    });
+    mk.on("dragend",function(){
+      buildTrack(true);            
+      trkAfterRouteChange();
+    });
+    mk.bindPopup('<div style="font-size:12px;line-height:1.75;min-width:132px">'
+      +'<b>前段第 '+(i+1)+' 点</b>'
+      +(isStart?'<br><span style="color:#059669">这就是跑步起点</span>':'')
+      +(isJoin?'<br><span style="color:#0284c7">第一下点：自动接操场</span>':'')
+      +'<br><a href="#" onclick="deleteHeadVertex('+i+');return false;">删掉这个点</a>'
+      +'<br><span style="color:#64748b">拖动圆点 = 挪位置</span></div>',
+      {closeButton:false,autoPan:false});
+    headDots.push(mk);
+  });
+}
+function trkDrawTail(){
+  if(!map)return;
+  if(tailLine){map.removeLayer(tailLine);tailLine=null;}
+  tailDots.forEach(function(m){map.removeLayer(m);});
+  tailDots=[];
+  if(!tailVerts.length||!routeFromTrack)return;
+  var idx=routeVerts.length-tailVerts.length-1;
+  var pts=[];
+  if(idx>=0){pts.push(routeVerts[idx]);}
+  tailVerts.forEach(function(p){pts.push(p);});
+  var ll=pts.map(function(p){var m=toMapCoord(p[0],p[1]);return [m.lat,m.lon];});
+   
+  if(smoothOn()&&ll.length>=3){ll=_crSmooth(ll,false,10);}
+  if(ll.length>1){
+    tailLine=L.polyline(ll,{color:"#F59E0B",weight:6,opacity:.9}).addTo(map);
+  }
+  
+  var _tll=function(){
+    var q=[],k=routeVerts.length-tailVerts.length-1;
+    if(k>=0){q.push(routeVerts[k]);}
+    tailVerts.forEach(function(o){q.push(o);});
+    var r=q.map(function(o){var mm=toMapCoord(o[0],o[1]);return [mm.lat,mm.lon];});
+    if(smoothOn()&&r.length>=3){r=_crSmooth(r,false,10);}
+    return r;
+  };
+  tailVerts.forEach(function(p,i){
+    var m=toMapCoord(p[0],p[1]);
+    var mk=L.marker([m.lat,m.lon],{draggable:true,keyboard:false,
+      icon:L.divIcon({className:"vdot",iconSize:[12,12],iconAnchor:[6,6],
+        html:'<i style="background:#F59E0B;width:12px;height:12px"></i>'})}).addTo(map);
+    mk.on("drag",function(ev){
+      tailVerts[i]=_llWgs(ev.target.getLatLng());
+      if(tailLine){tailLine.setLatLngs(_tll());}
+      trkUpdateTailInfo();updateRouteInfo();
+    });
+    mk.on("dragend",function(){
+      buildTrack(true);
+      trkAfterRouteChange();
+    });
+    mk.bindPopup('<div style="font-size:12px;line-height:1.75;min-width:132px">'
+      +'<b>后段第 '+(i+1)+' 点</b>'
+      +'<br><a href="#" onclick="deleteTailVertex('+i+');return false;">删掉这个点</a>'
+      +'<br><span style="color:#64748b">拖动圆点 = 挪位置</span></div>',
+      {closeButton:false,autoPan:false});
+    tailDots.push(mk);
+  });
+}
+ 
+function deleteHeadVertex(i){
+  if(!_editSeedOK())return;
+  if(i<0||i>=headVerts.length)return;
+  headVerts.splice(i,1);
+  if(!headVerts.length){headMode=false;syncHeadBtn();}
+  buildTrack(true);syncCursor();trkAfterRouteChange();
+  setRouteInfo(headVerts.length?("已删掉前段第 "+(i+1)+" 点，剩 "+headVerts.length+" 个")
+    :"前段已清空");
+}
+function deleteTailVertex(i){
+  if(!_editSeedOK())return;
+  if(i<0||i>=tailVerts.length)return;
+  tailVerts.splice(i,1);
+  if(!tailVerts.length){tailMode=false;syncTailBtn();}
+  buildTrack(true);syncCursor();trkAfterRouteChange();
+  setRouteInfo(tailVerts.length?("已删掉后段第 "+(i+1)+" 点，剩 "+tailVerts.length+" 个")
+    :"后段已清空");
+}
+ 
+function _editSeedOK(){
+  if(routeFromTrack&&routeVerts.length)return true;
+  setRouteInfo("当前线不是操场混合线，没有前后段可改");
+  return false;
+}
+function trkUpdateHeadInfo(){
+  var el=document.getElementById("headInfo");
+  if(!el)return;
+  if(!headVerts.length){
+    el.textContent="前段：未画";
+    el.style.color="";
+    return;
+  }
+  var gap=headGapM();
+  
+
+  el.textContent="前段 "+headVerts.length+" 点 · "+(headLenM()/1000).toFixed(2)+" km"
+    +(gap>60?("（接操场处偏 "+gap.toFixed(0)+"m）"):"");
+  el.style.color="";
+}
+function trkUpdateTailInfo(){
+  var el=document.getElementById("tailInfo");
+  if(!el)return;
+  if(!tailVerts.length){
+    el.textContent="后段：未画";
+    el.style.color="";
+    return;
+  }
+  var gap=tailGapM();
+  el.textContent="后段 "+tailVerts.length+" 点 · "+(tailLenM()/1000).toFixed(2)+" km"
+    +(gap>60?("（接操场处偏 "+gap.toFixed(0)+"m）"):"");
+  el.style.color="";
+}
+
+
+function _segDistM(p,a,b){
+  var kx=Math.cos(p[0]*Math.PI/180)*111194.93,ky=111194.93;
+  var ax=(a[1]-p[1])*kx,ay=(a[0]-p[0])*ky;
+  var bx=(b[1]-p[1])*kx,by=(b[0]-p[0])*ky;
+  var dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;
+  var t=L2>0?(-(ax*dx+ay*dy))/L2:0;
+  if(t<0)t=0;else if(t>1)t=1;
+  var qx=ax+t*dx,qy=ay+t*dy;
+  return Math.sqrt(qx*qx+qy*qy);
+}
+
+
+function trkCoverage(){
+  if(!routeVerts.length||routeVerts.length<2)return null;
+  var need=cpData.filter(function(p){return p&&p.cur!==false;});
+  if(!need.length)return null;
+  var closed=_closedNow(),pts=routeVerts;
+  var hit=0,miss=[],rows=[];
+  need.forEach(function(p){
+    var c=[Number(p.lat),Number(p.lon)];
+    var rad=Math.max(Number(p.radius||15),20),best=1e9,i;
+    for(i=1;i<pts.length;i++){
+      var d=_segDistM(c,pts[i-1],pts[i]);
+      if(d<best){best=d;}
+      if(best<1)break;
+    }
+    if(closed&&pts.length>2){
+      var d2=_segDistM(c,pts[pts.length-1],pts[0]);
+      if(d2<best)best=d2;
+    }
+    if(best<=rad){hit++;}else{miss.push(String(p.name||"打卡点"));}
+    rows.push({name:String(p.name||"打卡点"),dist:best,rad:rad,hit:best<=rad});
+  });
+  return {total:need.length,hit:hit,miss:miss,rows:rows};
+}
+function trkShowCoverage(){
+  var el=document.getElementById("trkCpInfo");
+  if(!el)return;
+  
+
+  if(!routeVerts.length){
+    el.textContent="覆盖：还没有路线";
+    el.style.color="";
+    return;
+  }
+  var cv=trkCoverage();
+  if(!cv){
+    el.textContent=cpData.length
+      ?"覆盖：本次没有下发点（池里只有历史点），点下面的「刷新」一下"
+      :"覆盖：未加载（计分跑先点下面的「刷新」）";
+    el.style.color="";
+    return;
+  }
+  if(cv.hit>=cv.total){
+    el.textContent="覆盖：本次 "+cv.total+" 个已全部穿过";
+    el.style.color="var(--ok)";
+  }else{
+    el.textContent="覆盖：本次 "+cv.hit+"/"+cv.total+" 已穿过，缺 "+cv.miss.join("、")
+      +"（在线附近补几个拐点）";
+    el.style.color="var(--danger)";
+  }
+}
+function trkAfterRouteChange(){
+  trkDrawHead();
+  trkDrawTail();
+  trkUpdateHeadInfo();
+  trkUpdateTailInfo();
+  trkShowCoverage();
+}
+function toggleTrkPick(){
+  
+  if(!trkPick&&headMode){headMode=false;syncHeadBtn();}
+  if(!trkPick&&tailMode){tailMode=false;syncTailBtn();}
+  if(!trkPick&&trkStartPick){trkStartPick=false;syncTrkStartBtn();}
+  trkPick=!trkPick;
+  syncCursor();
+  syncTrkPickBtn();
+  trkRefreshInfo();
+}
+function syncTrkPickBtn(){
+  var b=document.getElementById("trkCenterBtn");
+  if(!b)return;
+  b.textContent=trkPick?"结束拾取":"点地图选操场中心";
+  b.style.background=trkPick?"#10B981":"";
+}
+function setTrkCenterFromMap(latlng){
+  var p;
+  if(isGcj()){var w=gcj2wgs(latlng.lat,latlng.lng);p={lat:w[0],lon:w[1]};}
+  else{p={lat:latlng.lat,lon:latlng.lng};}
+  setTrkCenter(p.lat,p.lon);
+  trkPick=false;syncTrkPickBtn();syncCursor();
+  if(routeFromTrack){buildTrack(true);}else{trkDrawPreview();}
+  if(map&&map.getZoom()<15){map.setView([latlng.lat,latlng.lng],17);}
+  var src=trkPrev||routeLine;
+  if(src&&src.getBounds){map.fitBounds(src.getBounds(),{padding:[40,40]});}
+  trkRefreshInfo();
+  setStatus("已选操场中心（WGS-84）：“一键导入”后即可直接去跑");
+}
+
+
+
+
+
+function trkStartOffM(){return trkStartFrac*trkLapLen(trkLaneVal());}
+function trkUpdateStartInfo(){
+  var el=document.getElementById("trkStartInfo");
+  if(!el)return;
+  if(!trkStartFrac){
+    el.textContent="标准起跑线";
+    el.style.color="";
+    return;
+  }
+  el.textContent="距标准起跑线 "+(trkStartOffM()).toFixed(0)+" m（沿第 "
+    +trkLaneVal()+" 道 · "+(trkStartFrac*100).toFixed(0)+"% 圈）";
+  el.style.color="";
+}
+function syncTrkStartBtn(){
+  var b=document.getElementById("trkStartBtn");
+  if(!b)return;
+  b.textContent=trkStartPick?"结束设起点":"点地图设起点";
+  b.style.background=trkStartPick?"#10B981":"";
+}
+function toggleTrkStartPick(){
+  if(!trkStartPick){
+    if(!trkCenter()){
+      setRouteInfo("先点「点地图选操场中心」定跑道，再设起跑点");
+      return;
+    }
+    if(trkPick){trkPick=false;syncTrkPickBtn();}
+    if(headMode){headMode=false;syncHeadBtn();}
+    if(tailMode){tailMode=false;syncTailBtn();}
+    if(drawMode){toggleDraw();}
+  }
+  trkStartPick=!trkStartPick;
+  syncTrkStartBtn();syncCursor();
+  trkRefreshInfo();
+  if(trkStartPick){
+    setRouteInfo("设起点：在跑道上点一下，路线就从那里起跑（圈长不变，随时可复位）");
+  }
+}
+function setTrkStartFromMap(latlng){
+  var c=trkCenter();
+  if(!c){trkStartPick=false;syncTrkStartBtn();syncCursor();return;}
+  trkApplySpec();          
+  var p=_llWgs(latlng);
+  
+  var ring=trkRing(c.lat,c.lon,trkDirVal(),trkLaneVal(),trkCwVal());
+  var info=trkRingInfo(ring),bi=0,bd=Infinity,i,d;
+  for(i=0;i<ring.length;i++){
+    d=_hav(p,ring[i]);
+    if(d<bd){bd=d;bi=i;}
+  }
+  trkStartFrac=info.total>0?(info.cum[bi]/info.total):0;
+  trkStartPick=false;syncTrkStartBtn();syncCursor();
+  if(routeFromTrack){buildTrack(true);}else{trkDrawPreview();}
+  trkRefreshInfo();
+  setStatus("已设起跑点：沿第 "+trkLaneVal()+" 道距标准线 "
+    +trkStartOffM().toFixed(0)+" m"+(bd>30?"（离跑道 "+bd.toFixed(0)+" m，已吸附到最近点）":""));
+}
+function resetTrkStart(){
+  trkStartFrac=0;
+  trkStartPick=false;
+  syncTrkStartBtn();syncCursor();
+  if(routeFromTrack){buildTrack(true);}else{trkDrawPreview();}
+  trkRefreshInfo();
+  setStatus("起跑点已复位到标准起跑线");
+}
+function switchRouteTab(tab){
+  routeTab=(tab==="track")?"track":((tab==="saved")?"saved":"draw");
+  var isTrack=(routeTab==="track"),isSaved=(routeTab==="saved");
+  document.getElementById("paneDraw").classList.toggle("hidden",isTrack||isSaved);
+  document.getElementById("paneTrack").classList.toggle("hidden",!isTrack);
+  document.getElementById("paneSaved").classList.toggle("hidden",!isSaved);
+  document.getElementById("tabBtnDraw").classList.toggle("on",routeTab==="draw");
+  document.getElementById("tabBtnTrack").classList.toggle("on",isTrack);
+  document.getElementById("tabBtnSaved").classList.toggle("on",isSaved);
+  
+
+
+  if(isTrack){
+    if(drawMode){toggleDraw();}      
+    initTrackUI();
+    if(routeFromTrack){trkRefreshInfo();trkAfterRouteChange();}
+    else{
+      trkDrawPreview();trkRefreshInfo();
+      if(!routeVerts.length){
+        setRouteInfo("操场页：选好规格/中心/圈数后点“一键导入”；出发点和打卡点分别在操场前后画");
+      }
+    }
+    return;
+  }
+  
+  headMode=false;syncHeadBtn();
+  tailMode=false;syncTailBtn();
+  trkStartPick=false;syncTrkStartBtn();
+  if(map){map.getContainer().style.cursor=drawMode?"crosshair":"";}
+  clearTrkPreview();
+  trkRefreshInfo();
+  if(isSaved){
+    
+
+    if(drawMode){toggleDraw();}
+    loadRoutes();
+    setRouteInfo("路线库：点一条线载入到画布，之后可以接着改、保存或直接去跑");
+    return;
+  }
+  setRouteInfo(routeVerts.length
+    ?(routeVerts.length+" 个点 · "+(routeLenM()/1000).toFixed(2)+" km"
+      +(_closedNow()?" · 闭环":" · 开放（点到点）"))
+    :"未画线：点“开始画线”后在地图上依次点击路线拐点");
+}
+function initTrackUI(){
+  var sel=document.getElementById("trkLane");
+  if(sel&&!sel.options.length){rebuildLaneOptions();sel.value="1";}
+  if(!trkCenter()&&mapData&&mapData.lat!=null&&mapData.lon!=null){
+    setTrkCenter(mapData.lat,mapData.lon);
+  }
+  trkRefreshInfo();
+  trkUpdateHeadInfo();
+  trkUpdateTailInfo();
+  trkUpdateStartInfo();
+  trkShowCoverage();
+}
+
+ 
+function drawPoints(){
+  if(!map)return;
+  if(cpLayer){map.removeLayer(cpLayer);cpLayer=null;}
+  if(!cpData.length){document.getElementById("cpInfo").textContent="打卡点：无";
+    trkShowCoverage();return;}
+  cpLayer=L.layerGroup().addTo(map);
+  var curN=0;
+  cpData.forEach(function(p){
+    var m=toMapCoord(Number(p.lat),Number(p.lon));
+    var rad=Number(p.radius||15);
+    
+
+
+    var isCur=(p.cur!==false);
+    if(isCur){curN++;}
+    var seq=Number(p.seq||0);
+    
+
+    var seqTxt=(seq>0)?((p.seq_src==="id")?"，第"+seq+"个（按点位编号）"
+                                                  :"，第"+seq+"个（下发顺序）"):"";
+    var col=isCur?"#F59E0B":"#94A3B8";
+    L.circle([m.lat,m.lon],{radius:rad,color:col,weight:2,
+      dashArray:(isCur?null:"4,4"),
+      fillColor:col,fillOpacity:isCur?.15:.08}).addTo(cpLayer)
+       
+      .bindTooltip(esc(String(p.name||"打卡点"))
+                   +"（"+rad.toFixed(0)+"m"+(isCur?"，本次下发":"，池内历史")+"）"
+                   +seqTxt);
+    L.circleMarker([m.lat,m.lon],{radius:4,color:"#fff",weight:2,
+      fillColor:col,fillOpacity:1}).addTo(cpLayer);
+    
+
+
+    if(isCur&&seq>0){
+      L.marker([m.lat,m.lon],{
+        icon:L.divIcon({className:"cpSeq",
+          html:'<div class="cpSeqBox">'+seq+'</div>',
+          iconSize:[18,18],iconAnchor:[9,9]}),
+        interactive:false,zIndexOffset:800}).addTo(cpLayer);
+    }
+  });
+  var total=cpData.length;
+  document.getElementById("cpInfo").textContent=
+    (curN<total)
+      ?("打卡点："+total+" 个（本次 "+curN+" 个橙 + "+(total-curN)+" 个灰）")
+      :("打卡点："+total+" 个");
+  trkShowCoverage();       
+}
+
+
+async function resetPool(){
+  if(!confirm("清空本地打卡点池？\n（只清本地积累的历史点，本次下发的不受影响，下次预取会重新积累）"))return;
+  try{
+    var r=await fetch("/api/points",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({op:"reset"})});
+    var d=await r.json();
+    if(d&&d.ok){
+      document.getElementById("cpInfo").textContent="点池已清空（删了 "+d.removed+" 个），重新拉取…";
+      await loadPoints(true);
+    }else{
+      document.getElementById("cpInfo").textContent="清空失败："+((d&&d.msg)||"未知错误");
+    }
+  }catch(e){document.getElementById("cpInfo").textContent="清空异常："+e;}
+}
+
+
+
+
+
+
+
+
+function fitToPoints(){
+  if(!map || !cpData.length) return false;
+  try{
+    var b=L.latLngBounds(cpData.map(function(p){
+      var m=toMapCoord(Number(p.lat),Number(p.lon));
+      return [m.lat,m.lon];
+    }));
+     
+    map.fitBounds(b,{padding:[48,48],maxZoom:17});
+    return true;
+  }catch(e){return false;}
+}
+
+
+
+
+async function focusPoints(force){
+  if(force || !cpData.length){ await loadPoints(!!force); }
+  var n=cpData.length;
+  if(!n){
+    setRouteInfo("没取到打卡点：未登录或被限流 —— 点右上「定位」重试，"
+      +"或先到跑步页点「预取打卡点」");
+    return "0";
+  }
+  drawPoints();
+  var curN=cpData.filter(function(p){return p.cur!==false;}).length;
+  if(fitToPoints()){
+    setRouteInfo("已定位到本校区 "+n+" 个打卡点"
+      +(curN<n?("（本次下发 "+curN+" 个，其余是池内历史点）"):"")
+      +"：点「开始画线」让线依次穿过这些圈");
+    
+
+    try{
+      var _la=Number(mapData&&mapData.lat), _lo=Number(mapData&&mapData.lon);
+      if(isFinite(_la)&&isFinite(_lo)&&_la!==0&&_lo!==0){
+        var sLat=0,sLon=0;
+        cpData.forEach(function(p){sLat+=Number(p.lat);sLon+=Number(p.lon);});
+        var pc=toMapCoord(sLat/cpData.length,sLon/cpData.length);
+        var mc=toMapCoord(_la,_lo);
+        var d=map.distance(mc,[pc.lat,pc.lon]);
+        if(d>600){
+          setRouteInfo("已定位到 "+n+" 个打卡点（注意：校区坐标离这些点约 "
+            +Math.round(d)+" 米，画线请以橙圈为准；也可点「地图选点」重新校准校区）");
+        }
+      }
+    }catch(e){}
+  }
+  return String(n);
+}
+
+async function loadPoints(force){
+  document.getElementById("cpInfo").textContent="打卡点：加载中…";
+  try{
+    var r=await fetch("/api/points"+(force?"?force=1":""),{cache:"no-store"});
+    var d=await r.json();
+    if(!d||!d.ok){
+      document.getElementById("cpInfo").textContent=
+        "打卡点："+((d&&d.msg)||"获取失败（未登录或限流）");
+      return;
+    }
+    cpData=(d.points||[]).slice();
+    drawPoints();
+    if(d.stale){document.getElementById("cpInfo").textContent+="（缓存，可能过期）";}
+  }catch(e){
+    document.getElementById("cpInfo").textContent="打卡点：获取异常 "+e;
+  }
+}
+
+async function saveRoute(){
+  if(routeVerts.length<3){setRouteInfo("至少画 3 个点才能保存");return;}
+  var nm=document.getElementById("routeName").value.trim()
+    ||("手画路线 "+new Date().toLocaleString());
+  try{
+    var r=await fetch("/api/route",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({op:"save",name:nm,closed:_closedNow(),
+        points:routeVerts,meta:routeMetaNow()})});
+    var d=await r.json();
+    if(d&&d.ok){
+      loadedKey=String(d.file||"");
+      setRouteInfo("已保存“"+nm+"”到路线库（同名会覆盖原文件）"
+        +(routeFromTrack?"，操场参数和前/后段也一起存了——下次载入能接着改":""));
+      loadRoutes();
+    }
+    else{setRouteInfo("保存失败："+((d&&d.msg)||"未知错误"));}
+  }catch(e){setRouteInfo("保存异常："+e);}
+}
+
+function useRoute(){
+  if(routeVerts.length<3){setRouteInfo("至少画 3 个点");return;}
+  var nm=document.getElementById("routeName").value.trim()||"手画路线";
+  var closed=_closedNow();
+  var payload=JSON.stringify({closed:closed,points:routeVerts,meta:routeMetaNow()});
+  if(window.qtBridge&&window.qtBridge.route_drawn){
+    window.qtBridge.route_drawn(String(nm),String(payload),!!closed);
+    setRouteInfo("已交给主界面：“"+nm+"”——回到主界面点“提交跑步记录”即可");
+  }else{
+    saveRoute();
+  }
+}
+
+ 
+async function loadRoutes(){
+  var info=document.getElementById("savedInfo");
+  var box=document.getElementById("savedList");
+  if(!box)return;
+  try{
+    var r=await fetch("/api/routes",{cache:"no-store"});
+    var d=await r.json();
+    var items=(d&&d.items)||[];
+    box.innerHTML="";
+    if(!items.length){
+      info.textContent="还没有保存的路线";
+      box.innerHTML='<div class="hint">在「手绘拐点」或「操场混合」里画一条线，'
+        +'点下面的「保存路线」就会出现在这里。</div>';
+      return;
+    }
+    info.textContent="共 "+items.length+" 条 · 点名字载入";
+    items.forEach(function(it){
+      var row=document.createElement("div");
+      row.className="srow";
+      var nm=String(it.name||it.file||"未命名");
+      var km=(typeof it.distance_m==="number"&&isFinite(it.distance_m))
+        ?(it.distance_m/1000).toFixed(2)+" km":"";
+      
+
+      var kind=(String(it.kind||"")==="track"?"操场混合 · ":"")
+        +(it.closed?"闭环":"开放");
+      var nameEl=document.createElement("div");
+      nameEl.className="sname";
+      nameEl.textContent=nm;
+      nameEl.title=nm;
+      nameEl.onclick=function(){applyRoute(it.file);};
+      var meta=document.createElement("span");
+      meta.className="smeta";
+      
+
+      var pts=(it.count?it.count+" 点 · ":"");
+      meta.textContent=[pts+km,kind].filter(Boolean).join(" · ");
+      var bLoad=document.createElement("button");
+      bLoad.className="small";bLoad.textContent="载入";
+      bLoad.onclick=function(){applyRoute(it.file);};
+      var bDel=document.createElement("button");
+      bDel.className="small del";bDel.textContent="删除";
+      bDel.onclick=function(){removeRoute(it.file);};
+      row.appendChild(nameEl);row.appendChild(meta);
+      row.appendChild(bLoad);row.appendChild(bDel);
+      box.appendChild(row);
+    });
+  }catch(e){
+    info.textContent="读取路线库失败："+e;
+  }
+}
+
+var loadedKey="";
+async function applyRoute(key, edit){
+  if(!key)return;
+  try{
+    var r=await fetch("/api/route",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({op:"load",name:key})});
+    var d=await r.json();
+    if(!d||!d.ok){setRouteInfo("载入失败："+((d&&d.msg)||"未知错误"));return;}
+    var pts=(d.points||[]).filter(function(p){
+      return p&&isFinite(Number(p[0]))&&isFinite(Number(p[1]));
+    });
+    if(pts.length<3){setRouteInfo("这条路线只有 "+pts.length+" 个点，不能画");return;}
+    
+    
+    routeFromTrack=false;resetSegments();
+    if(map){map.getContainer().style.cursor=drawMode?"crosshair":"";}
+    routeVerts=pts.map(function(p){return [Number(p[0]),Number(p[1])];});
+    document.getElementById("closedChk").checked=!!d.closed;
+    
+
+
+    var _restored=applyRouteMeta(d.meta||null);
+    
+
+    loadedKey=String(d.file||key);
+    document.getElementById("routeName").value=String(d.name||"");
+    redrawRoute();
+    if(routeLine&&map&&routeLine.getBounds){
+      map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
+    }
+    if(_restored){
+      
+
+      if(drawMode){toggleDraw();}
+      switchRouteTab("track");
+      setRouteInfo("已载入“"+String(d.name||key)+"”（操场混合线，"+(headVerts.length+tailVerts.length)
+        +" 个前后段拐点）：改圈数/方向/道次会自动重算，"
+        +"「画后段」能接着往后接，改完点「用这条线去跑」");
+    }else{
+      
+
+      if(routeTab!=="draw"){switchRouteTab("draw");}
+      if(edit!==false&&!drawMode){toggleDraw();}
+      setRouteInfo("已载入“"+String(d.name||key)+"”（"+routeVerts.length
+        +" 个点）：点地图接着加拐点（追加在末尾）· 拖蓝点改形状 · "
+        +"双击线身插拐点 · 点蓝点可“从此重画/删点”");
+    }
+    syncDrawBtn();
+  }catch(e){setRouteInfo("载入异常："+e);}
+}
+
+async function removeRoute(key){
+  if(!key)return;
+  if(!confirm("删除这条路线？删掉后不能恢复。"))return;
+  try{
+    var r=await fetch("/api/route",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({op:"remove",name:key})});
+    var d=await r.json();
+    if(d&&d.ok){loadRoutes();}
+    else{setRouteInfo("删除失败："+((d&&d.msg)||"未知错误"));}
+  }catch(e){setRouteInfo("删除异常："+e);}
+}
+
+ 
+function setKeyState(set){
+  var el=document.getElementById("keyState");
+  if(el){el.textContent=set?"已设置（在线搜索可用）":"未设置（只能搜本地收录）";}
+}
+async function refreshKeyState(){
+  try{
+    var r=await fetch("/api/settings",{cache:"no-store"});
+    var d=await r.json();
+    setKeyState(!!(d&&d.amap_key_set));
+  }catch(e){setKeyState(false);}
+}
+async function _postKey(k){
+  try{
+    var r=await fetch("/api/settings",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({amap_key:k})});
+    var d=await r.json();
+    if(!d||!d.ok){setStatus("Key 保存失败："+((d&&d.msg)||"未知错误"));return false;}
+    setKeyState(!!d.amap_key_set);
+    setStatus(d.amap_key_set?"已保存高德 Key，可以直接搜地名了"
+                            :"已清除高德 Key：在线搜索不可用，只能搜本地收录/搜过的地点");
+    return true;
+  }catch(e){setStatus("Key 保存异常："+e);return false;}
+}
+function saveAmapKey(){
+  var el=document.getElementById("amapKey");
+  var k=(el&&el.value||"").trim();
+  if(!k){setStatus("请先粘贴高德 Key");return;}
+  return _postKey(k).then(function(ok){if(ok&&el){el.value="";}return ok;});
+}
+function clearAmapKey(){
+  var el=document.getElementById("amapKey");
+  if(el){el.value="";}
+  _postKey("");
+}
+
+ 
+function initBridge(){
+  if(!window.qt||!window.qt.webChannelTransport)return;
+  new QWebChannel(qt.webChannelTransport,function(channel){
+    window.qtBridge=channel.objects.bridge;
+  });
+}
+initBridge();
+window.onload=function(){
+  
+
+  init().then(function(){initTrackUI();},function(){initTrackUI();});
+  
+
+  if(location.search.indexOf("selftest")>=0){
+    setTimeout(async function(){
+      document.getElementById("mSearch").value="北京";
+      await doSearch();
+      var box=document.getElementById("mResults");
+      var first=box&&box.querySelector(".it");
+      if(first){first.click();}
+    },1500);
+  }
+   
+  if(location.search.indexOf("draw=1")>=0){
+    setTimeout(function(){ if(!drawMode){toggleDraw();} },600);
+  }
+  
+
+  var _rq=null;
+  try{ _rq=new URLSearchParams(location.search).get("route"); }catch(e){}
+  if(_rq){
+    setTimeout(function(){ applyRoute(_rq,true); },1000);
+  }
+   
+  if(location.search.indexOf("track=1")>=0){
+    setTimeout(function(){ switchRouteTab("track"); },700);
+  }
+   
+  setTimeout(function(){ loadPoints(false); },900);
+  setTimeout(function(){ loadRoutes(); refreshKeyState(); },1100);
+  setTimeout(syncDrawBtn, 50);       
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跑步参数生成预览</title>
+<style>
+:root {
+  --bg: #f4f1eb;
+  --panel: rgba(255, 255, 255, .82);
+  --line: rgba(42, 48, 45, .11);
+  --ink: #202722;
+  --sub: #6f786f;
+  --accent: #df6d2f;
+  --ele: #d56a28;
+  --pace: #3979b8;
+  --cad: #7857a8;
+  --stride: #2d8c7d;
+  --shadow: 0 20px 55px rgba(42, 39, 30, .09);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 8% 0%, rgba(235, 175, 109, .20), transparent 32rem),
+    radial-gradient(circle at 92% 6%, rgba(105, 151, 124, .15), transparent 30rem),
+    var(--bg);
+  font: 14px/1.5 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.page { max-width: 1420px; margin: 0 auto; padding: 34px 26px 50px; }
+.hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+.eyebrow { color: var(--accent); font-size: 11px; letter-spacing: .18em; font-weight: 700; text-transform: uppercase; }
+h1 { margin: 7px 0 5px; font-size: clamp(27px, 4vw, 43px); line-height: 1.08; letter-spacing: -.035em; }
+.sub { margin: 0; color: var(--sub); max-width: 780px; }
+.protocol {
+  flex: 0 0 auto; padding: 10px 14px; border: 1px solid rgba(207, 96, 39, .22);
+  color: #9d4b22; background: rgba(255, 247, 239, .78); border-radius: 999px;
+  font-size: 12px; font-weight: 700; letter-spacing: .03em;
+}
+.panel { background: var(--panel); border: 1px solid rgba(255,255,255,.75); box-shadow: var(--shadow); backdrop-filter: blur(12px); border-radius: 20px; }
+.controls { display: grid; grid-template-columns: repeat(7, minmax(100px, 1fr)) auto; gap: 12px; align-items: end; padding: 17px; margin-bottom: 16px; }
+.field { min-width: 0; }
+.field label { display: block; margin: 0 0 6px; color: var(--sub); font-size: 11px; font-weight: 650; }
+.field input, .field select {
+  width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px;
+  color: var(--ink); background: rgba(255,255,255,.72); outline: none; font: inherit;
+}
+.field input:focus, .field select:focus { border-color: rgba(223,109,47,.55); box-shadow: 0 0 0 3px rgba(223,109,47,.10); }
+.actions { display: flex; gap: 8px; }
+button { height: 38px; border: 0; border-radius: 10px; padding: 0 17px; color: #fff; background: var(--ink); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+button:hover { background: #354038; }
+button.secondary { color: var(--ink); background: #e9e4da; }
+button.secondary:hover { background: #dfd8cb; }
+button:disabled { opacity: .55; cursor: wait; }
+.status { min-height: 22px; margin: 0 0 14px 4px; color: var(--sub); font-size: 12px; }
+.status.error { color: #b33a2c; }
+.stats { display: grid; grid-template-columns: repeat(8, minmax(90px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.stat { padding: 13px 14px; border-radius: 15px; background: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.82); }
+.stat .k { color: var(--sub); font-size: 10px; font-weight: 700; letter-spacing: .05em; }
+.stat .v { margin-top: 3px; font-size: 18px; font-weight: 750; letter-spacing: -.02em; }
+.stat .v small { font-size: 10px; color: var(--sub); font-weight: 600; margin-left: 2px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.chartCard { position: relative; overflow: hidden; padding: 16px 16px 10px; min-height: 316px; }
+.chartHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 1px 3px 8px; }
+.chartHead h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
+.chartHead .note { color: var(--sub); font-size: 11px; text-align: right; }
+canvas { display: block; width: 100%; height: 235px; cursor: crosshair; }
+.meta { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; padding: 13px 17px; margin-top: 15px; color: var(--sub); font-size: 11px; }
+.pill { padding: 5px 9px; border-radius: 999px; background: #ece8df; color: #5e685f; }
+.tooltip { position: fixed; z-index: 20; display: none; pointer-events: none; padding: 8px 10px; border-radius: 9px; color: #fff; background: rgba(24, 29, 25, .92); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 11px; line-height: 1.55; white-space: nowrap; }
+.empty { padding: 70px 20px; text-align: center; color: var(--sub); }
+@media (max-width: 1120px) {
+  .controls { grid-template-columns: repeat(4, 1fr); }
+  .actions { grid-column: span 2; }
+  .stats { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 760px) {
+  .page { padding: 24px 14px 34px; }
+  .hero { display: block; }
+  .protocol { display: inline-block; margin-top: 14px; }
+  .controls { grid-template-columns: 1fr 1fr; }
+  .actions { grid-column: 1 / -1; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .grid { grid-template-columns: 1fr; }
+  .chartCard { min-height: 300px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">Run data generator · preview</div>
+      <h1>跑步参数生成预览</h1>
+      <p class="sub">海拔采用随机拐点与分段线性地形；配速使用多尺度随机过程；步频保持稳定基线并轻量响应坡度；步幅由速度和步频反算，四图共享同一条轨迹数据。</p>
+    </div>
+    <div class="protocol">ANDROID PROTOCOL 7.3.91</div>
+  </header>
+
+  <section class="panel controls">
+    <div class="field"><label for="distance">距离 km</label><input id="distance" type="number" min="0.5" max="10" step="0.1" value="3.0"></div>
+    <div class="field"><label for="pace">基准配速</label><input id="pace" type="text" value="5:30" title="支持 5:30 或 330"></div>
+    <div class="field"><label for="seed">随机种子</label><input id="seed" type="number" min="0" step="1" value="20261027"></div>
+    <div class="field"><label for="profile">地形档位</label><select id="profile"><option value="auto">自动 1.2–3m</option><option value="flat">平坦 0.5–1.2m</option><option value="rolling">起伏 3–6m</option><option value="hilly">山地 6–10m</option></select></div>
+    <div class="field"><label for="texture">地形纹理</label><select id="texture"><option value="standard">标准</option><option value="smooth">平稳</option><option value="rich">丰富</option></select></div>
+    <div class="field"><label for="relief">起伏覆盖 m</label><input id="relief" type="number" min="0.2" max="20" step="0.1" placeholder="自动"></div>
+    <div class="field"><label for="cadence">基准步频</label><input id="cadence" type="number" min="140" max="200" step="1" value="172"></div>
+    <div class="actions"><button id="reload">重新生成</button><button id="randomSeed" class="secondary">换种子</button></div>
+  </section>
+  <p id="status" class="status">正在生成…</p>
+
+  <section id="stats" class="stats"></section>
+
+  <section class="grid">
+    <article class="panel chartCard">
+      <div class="chartHead"><h2>海拔剖面</h2><div class="note" id="note-ele">—</div></div>
+      <canvas id="chart-ele"></canvas>
+    </article>
+    <article class="panel chartCard">
+      <div class="chartHead"><h2>配速曲线</h2><div class="note" id="note-pace">—</div></div>
+      <canvas id="chart-pace"></canvas>
+    </article>
+    <article class="panel chartCard">
+      <div class="chartHead"><h2>步频曲线</h2><div class="note" id="note-cadence">—</div></div>
+      <canvas id="chart-cadence"></canvas>
+    </article>
+    <article class="panel chartCard">
+      <div class="chartHead"><h2>步幅曲线</h2><div class="note" id="note-stride">—</div></div>
+      <canvas id="chart-stride"></canvas>
+    </article>
+  </section>
+
+  <section class="panel meta" id="meta"></section>
+</div>
+<div id="tooltip" class="tooltip"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const tooltip = $('tooltip');
+let payload = null;
+let chartMeta = [];
+let hovered = null;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const fmtPace = (s) => {
+  if (!Number.isFinite(s) || s <= 0) return "--′--″";
+  const m = Math.floor(s / 60), sec = Math.round(s % 60);
+  return `${m}′${String(sec).padStart(2, '0')}″`;
+};
+const fmtDuration = (s) => {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}` : `${m}:${String(sec).padStart(2,'0')}`;
+};
+const fmtNum = (v, d = 1) => Number(v).toFixed(d);
+const parsePace = (text) => {
+  const s = String(text || '').trim().replace(/["']/g, '');
+  if (s.includes(':')) {
+    const p = s.split(':').map(Number);
+    if (p.length >= 2 && p.every(Number.isFinite)) return p[0] * 60 + p[1];
+  }
+  const n = Number(s);
+  return Number.isFinite(n) ? n : 330;
+};
+
+function setBusy(busy) {
+  $('reload').disabled = busy;
+  $('randomSeed').disabled = busy;
+}
+
+async function loadPreview() {
+  setBusy(true);
+  $('status').className = 'status';
+  $('status').textContent = '正在生成，使用真实轨迹生成器…';
+  const params = new URLSearchParams({
+    distance: clamp(Number($('distance').value) || 3, .5, 10),
+    pace: clamp(parsePace($('pace').value), 240, 600),
+    seed: clamp(Math.floor(Number($('seed').value) || 0), 0, 2147483647),
+    cadence: clamp(Number($('cadence').value) || 172, 140, 200),
+    ele_profile: $('profile').value,
+    ele_texture: $('texture').value,
+  });
+  const relief = $('relief').value.trim();
+  if (relief) params.set('ele_relief', clamp(Number(relief) || 2.0, .2, 20));
+  try {
+    const res = await fetch('/api/preview?' + params.toString(), {cache: 'no-store'});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    payload = data;
+    render();
+    $('status').textContent = `已生成 ${data.summary.points} 个轨迹点 · 种子 ${data.meta.seed}`;
+  } catch (err) {
+    $('status').className = 'status error';
+    $('status').textContent = '生成失败：' + err.message;
+  } finally {
+    setBusy(false);
+  }
+}
+
+function render() {
+  const s = payload.summary;
+  const meta = payload.meta;
+  const cards = [
+    ['距离', fmtNum(s.distance_m / 1000, 2), 'km'],
+    ['总时长', fmtDuration(s.duration_s), ''],
+    ['平均配速', fmtPace(s.avg_pace_s), '/km'],
+    ['平均步频', fmtNum(s.avg_cadence, 1), 'spm'],
+    ['平均步幅', fmtNum(s.avg_stride_cm, 1), 'cm'],
+    ['爬升 / 下降', `${fmtNum(s.ascent_m, 1)} / ${fmtNum(s.descent_m, 1)}`, 'm'],
+    ['平均心率', String(s.avg_hr), 'bpm'],
+    ['地形起伏', fmtNum(meta.terrain.relief_m, 2), 'm'],
+  ];
+  $('stats').innerHTML = cards.map(([k, v, unit]) =>
+    `<div class="stat"><div class="k">${k}</div><div class="v">${v}${unit ? `<small>${unit}</small>` : ''}</div></div>`
+
+  ).join('');
+
+  const terrain = meta.terrain;
+  $('meta').innerHTML = [
+    `种子 ${meta.seed}`,
+    `地形 ${meta.profile} / ${meta.texture}`,
+    `闭环长度 ${fmtNum(terrain.span_m, 0)} m`,
+    `随机拐点事件 ${terrain.events}`,
+    `坡度上限 ${fmtNum(terrain.max_grade * 100, 1)}%`,
+    `步数 ${s.steps}`,
+    `最高心率 ${s.max_hr} bpm`,
+  ].map(x => `<span class="pill">${x}</span>`).join('');
+
+  chartMeta = [
+    makeChart('ele', payload.series.ele, {color:'#d56a28', fill:'rgba(213,106,40,.13)', format:(v)=>`${fmtNum(v,1)} m`, note:'m'}),
+    makeChart('pace', payload.series.pace_s, {color:'#3979b8', fill:'rgba(57,121,184,.12)', format:fmtPace, note:'/km', invert:true}),
+    makeChart('cadence', payload.series.cadence, {color:'#7857a8', fill:'rgba(120,87,168,.11)', format:(v)=>`${fmtNum(v,1)} spm`, note:'spm'}),
+    makeChart('stride', payload.series.stride_cm, {color:'#2d8c7d', fill:'rgba(45,140,125,.11)', format:(v)=>`${fmtNum(v,1)} cm`, note:'cm'}),
+  ];
+  drawAll();
+}
+
+function makeChart(key, values, opt) {
+  const canvas = $('chart-' + key);
+  const finite = values.filter(Number.isFinite);
+  const min = Math.min(...finite), max = Math.max(...finite);
+  const avg = finite.reduce((a,b)=>a+b,0) / finite.length;
+  $(`note-${key}`).textContent = `min ${opt.format(min)} · avg ${opt.format(avg)} · max ${opt.format(max)}`;
+  canvas.onmousemove = (ev) => hoverChart(key, ev);
+  canvas.onmouseleave = () => { hovered = null; tooltip.style.display = 'none'; drawAll(); };
+  return {key, values, opt, canvas, min, max, avg, geom:null};
+}
+
+function setupCanvas(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(220, rect.width), h = Math.max(160, rect.height);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {ctx, w, h};
+}
+
+function drawOne(chart) {
+  const {ctx, w, h} = setupCanvas(chart.canvas);
+  const left = 55, right = 14, top = 15, bottom = 31;
+  const pw = Math.max(1, w - left - right), ph = Math.max(1, h - top - bottom);
+  const xs = payload.series.dist_km, ys = chart.values;
+  const xmin = xs[0], xmax = xs[xs.length - 1] || 1;
+  let span = chart.max - chart.min;
+  if (!(span > 1e-9)) span = Math.max(1, Math.abs(chart.max) * .02);
+  const pad = span * .10;
+  const ymin = chart.min - pad, ymax = chart.max + pad;
+  const X = (v) => left + (v - xmin) / Math.max(1e-9, xmax - xmin) * pw;
+  const Y = (v) => chart.opt.invert
+    ? top + (v - ymin) / (ymax - ymin) * ph
+    : top + (ymax - v) / (ymax - ymin) * ph;
+  chart.geom = {left, top, pw, ph, xmin, xmax, ymin, ymax, X, Y};
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = '10px "Segoe UI", "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = '#8a918a';
+  ctx.strokeStyle = 'rgba(42,48,45,.09)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = top + ph * i / 4;
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + pw, y); ctx.stroke();
+    const v = chart.opt.invert ? ymin + (ymax - ymin) * i / 4 : ymax - (ymax - ymin) * i / 4;
+    const text = chart.opt.invert ? fmtPace(v) : fmtNum(v, chart.key === 'ele' ? 1 : 0);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, left - 9, y);
+  }
+  const xticks = Math.min(6, Math.max(2, Math.floor(pw / 105)));
+  for (let i = 0; i <= xticks; i++) {
+    const x = left + pw * i / xticks;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top + ph); ctx.stroke();
+    const v = xmin + (xmax - xmin) * i / xticks;
+    ctx.textAlign = i === xticks ? 'right' : (i === 0 ? 'left' : 'center');
+    ctx.textBaseline = 'top';
+    ctx.fillText(v.toFixed(2) + ' km', x, top + ph + 9);
+  }
+
+  const grad = ctx.createLinearGradient(0, top, 0, top + ph);
+  grad.addColorStop(0, chart.opt.fill);
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.beginPath();
+  ys.forEach((v, i) => { const x = X(xs[i]), y = Y(v); i ? ctx.lineTo(x,y) : ctx.moveTo(x,y); });
+  ctx.lineTo(X(xs[xs.length - 1]), top + ph); ctx.lineTo(X(xs[0]), top + ph); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+
+  ctx.beginPath();
+  ys.forEach((v, i) => { const x = X(xs[i]), y = Y(v); i ? ctx.lineTo(x,y) : ctx.moveTo(x,y); });
+  ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = chart.opt.color; ctx.stroke();
+}
+
+function drawAll() {
+  if (!payload) return;
+  chartMeta.forEach(drawOne);
+}
+
+function hoverChart(key, ev) {
+  const chart = chartMeta.find(c => c.key === key);
+  if (!chart || !chart.geom) return;
+  const rect = chart.canvas.getBoundingClientRect();
+  const mx = ev.clientX - rect.left;
+  const g = chart.geom;
+  if (mx < g.left || mx > g.left + g.pw) return;
+  const xs = payload.series.dist_km;
+  const ratio = (mx - g.left) / g.pw;
+  const idx = clamp(Math.round(ratio * (xs.length - 1)), 0, xs.length - 1);
+  hovered = {chart, idx};
+  drawAll();
+  const ca = chart.canvas, ctx = ca.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const x = g.X(xs[idx]), y = g.Y(chart.values[idx]);
+  ctx.strokeStyle = 'rgba(32,39,34,.22)'; ctx.lineWidth = 1; ctx.setLineDash([3,4]);
+  ctx.beginPath(); ctx.moveTo(x, g.top); ctx.lineTo(x, g.top + g.ph); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = chart.opt.color; ctx.stroke();
+
+  const d = xs[idx];
+  const ele = payload.series.ele[idx], pace = payload.series.pace_s[idx];
+  const cad = payload.series.cadence[idx], stride = payload.series.stride_cm[idx];
+  tooltip.innerHTML = `<b>${fmtNum(d, 3)} km</b><br>海拔 ${fmtNum(ele, 2)} m<br>配速 ${fmtPace(pace)} /km<br>步频 ${fmtNum(cad,1)} spm<br>步幅 ${fmtNum(stride,1)} cm`;
+  tooltip.style.display = 'block';
+  tooltip.style.left = Math.min(window.innerWidth - 170, ev.clientX + 14) + 'px';
+  tooltip.style.top = Math.max(10, ev.clientY - 76) + 'px';
+}
+
+$('reload').onclick = loadPreview;
+$('randomSeed').onclick = () => { $('seed').value = Math.floor(Math.random() * 2147483647); loadPreview(); };
+$('pace').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadPreview(); });
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawAll, 80); });
+loadPreview();
+</script>
+</body>
+</html>
